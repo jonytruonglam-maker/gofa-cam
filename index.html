@@ -291,7 +291,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
     wakeOn();
     loadModel();
     S.hist = []; S.lead = null; S.lanes = { L: null, R: null };
-    S.sv = []; detLoop(); laneLoop(); drawLoop(); signLoop();
+    S.sv = []; S.sDbg = { ring: 0, ok: 0, notSpeed: 0 }; detLoop(); laneLoop(); drawLoop(); signLoop();
     if (!localStorage.getItem('gofacam_hint')) {
       toast('Gắn điện thoại lên kính lái, camera sau nhìn thẳng ra đường', 5000);
       try { localStorage.setItem('gofacam_hint', '1'); } catch (e) {}
@@ -609,7 +609,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
     $('sub').innerHTML = (L ? NAME[L.cls] + '<br>' : '') + (v != null ? Math.round(v * 3.6) + ' km/h' : 'chờ GPS') + ' · làn ' + (ln === 2 ? '✔' : ln === 1 ? '½' : '✖');
     if (S.setOpen) {
       $('info').textContent = 'Nhận diện: ' + (S.model ? Math.round(S.detMs) + ' ms/lần' : S.loading ? 'đang tải' : 'chưa có') +
-        ' · Làn: ' + Math.round(S.laneMs) + ' ms · Camera ' + W + '×' + H + ' · Hệ số ' + cfg.fNorm.toFixed(3);
+        ' · Làn: ' + Math.round(S.laneMs) + ' ms · Camera ' + W + '×' + H + ' · Hệ số ' + cfg.fNorm.toFixed(3) + ' · Biển: thấy ' + S.sDbg.ring + ' vòng đỏ, đọc ra số ' + S.sDbg.ok + ', bỏ biển tải/cao ' + S.sDbg.notSpeed;
     }
   }
   function updBtn() {
@@ -713,6 +713,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
 
   // ---------- Biển tốc độ ----------
   var SIGNV = [5, 10, 15, 20, 25, 30, 35, 40, 50, 60, 70, 80, 90, 100, 110, 120];
+  var NOTSPEED = ['2T', '3T', '5T', '7T', '8T', '10T', '13T', '15T', '18T', '20T', '25T', '30T', '2,5T', '3,5m', '4,2m', '4,5m'];
   var SW = 320, sc = document.createElement('canvas'), sx = sc.getContext('2d', { willReadFrequently: true });
   var dc = document.createElement('canvas'), dx = dc.getContext('2d', { willReadFrequently: true });
   var TPL = null, TW = 36, TH = 24;
@@ -741,7 +742,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
     var c = document.createElement('canvas'); c.width = 260; c.height = 110;
     var x = c.getContext('2d', { willReadFrequently: true });
     var st = [['700', 0.78], ['700', 1], ['500', 0.85]];
-    SIGNV.forEach(function (v) {
+    SIGNV.concat(NOTSPEED).forEach(function (v) {
       st.forEach(function (s) {
         x.setTransform(1, 0, 0, 1, 0, 0);
         x.fillStyle = '#fff'; x.fillRect(0, 0, 260, 110);
@@ -749,7 +750,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
         x.fillStyle = '#000'; x.font = s[0] + ' 84px Roboto, Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
         x.fillText(String(v), 130, 58);
         var d = x.getImageData(0, 0, 260, 110).data, bb = darkBox(d, 260, 110, 128, 0);
-        if (bb) TPL.push({ v: v, g: sample(d, 260, bb, 128), ar: bb.w / bb.h });
+        if (bb) TPL.push({ v: typeof v === 'string' ? -1 : v, g: sample(d, 260, bb, 128), ar: bb.w / bb.h });
       });
     });
     x.setTransform(1, 0, 0, 1, 0, 0);
@@ -775,7 +776,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
       if (s > best.s) { if (best.v !== T.v) sec = best.s; best = { v: T.v, s: s }; }
       else if (T.v !== best.v && s > sec) sec = s;
     }
-    return best.s > 0.45 && best.s - sec > 0.04 ? best.v : 0;
+    if (best.v < 0 && best.s > 0.4) S.sDbg.notSpeed++;
+    return best.v > 0 && best.s > 0.45 && best.s - sec > 0.04 ? best.v : 0;
   }
   function signLoop() {
     if (!S.on) return;
@@ -788,7 +790,9 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
     sx.drawImage(S.el, 0, 0, SW, SH);
     var yM = Math.floor(SH * 0.75), n = SW * yM;
     var d = sx.getImageData(0, 0, SW, yM).data, mask = new Uint8Array(n), i;
-    for (i = 0; i < n; i++) { var r = d[i * 4], g = d[i * 4 + 1], b = d[i * 4 + 2]; if (r > 80 && r - g > 45 && r - b > 35) mask[i] = 1; }
+    var ml = 0; for (i = 0; i < n; i += 16) ml += lum(d, i * 4); ml = ml * 16 / n;
+    var night = ml < 70, rT = night ? 55 : 80, gT = night ? 28 : 45, bT = night ? 22 : 35;
+    for (i = 0; i < n; i++) { var r = d[i * 4], g = d[i * 4 + 1], b = d[i * 4 + 2]; if (r > rT && r - g > gT && r - b > bT) mask[i] = 1; }
     var lab = new Uint8Array(n), st = new Int32Array(n), found = 0;
     for (i = 0; i < n && found < 12; i++) {
       if (!mask[i] || lab[i]) continue;
@@ -810,13 +814,13 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
       for (var yy = Math.round(y0 + h * 0.3); yy < y0 + h * 0.7; yy++) for (var xx = Math.round(x0 + w * 0.3); xx < x0 + w * 0.7; xx++) {
         var k = yy * SW + xx; tot++; if (mask[k]) red++; br += lum(d, k * 4);
       }
-      if (!tot || red / tot > 0.15 || br / tot < 100) continue;
+      if (!tot || red / tot > 0.15 || br / tot < (night ? 55 : 100)) continue;
       var nx = x0 / SW, ny = y0 / SH, skip = false;
       for (var q = 0; q < S.dets.length; q++) { var D = S.dets[q]; if (nx + w / SW > D.x && nx < D.x + D.w && ny + h / SH > D.y && ny < D.y + D.h) { skip = true; break; } }
       if (skip) continue;
-      found++;
+      found++; S.sDbg.ring++;
       var v = readDigits(x0, y0, w, h, W / SW);
-      if (v) { S.sBox = { x: nx, y: ny, w: w / SW, h: h / SH, v: v, t: now }; S.sv.push({ v: v, t: now }); }
+      if (v) { S.sDbg.ok++; S.sBox = { x: nx, y: ny, w: w / SW, h: h / SH, v: v, t: now }; S.sv.push({ v: v, t: now }); }
     }
     while (S.sv.length && now - S.sv[0].t > 3000) S.sv.shift();
     var cnts = {};
