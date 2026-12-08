@@ -77,7 +77,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
   <h4>Chỉnh cho đúng (làm 1 lần)</h4>
   <div class="row"><div>1. Khoảng cách: đậu sau 1 ô tô, cách đúng <input type="number" id="calD" value="10" min="3" max="40"> m<small>Xe đó phải có khung xanh trên hình</small></div><button class="btn" id="calBtn">Chỉnh</button></div>
   <div class="row"><div>2. Giữa làn: khi đang chạy giữa làn, đường có vạch rõ<small>Dùng khi điện thoại gắn lệch sang một bên</small></div><button class="btn" id="cenBtn">Chỉnh</button></div>
-  <div class="row"><div>3. Đường chân trời (vạch vàng đứt trên hình)<small>Kéo cho trùng chỗ mặt đường xa nhất</small></div><input type="range" id="horR" min="0.25" max="0.75" step="0.01" style="width:120px"></div>
+  <div class="row"><div>3. Đường chân trời (vạch vàng đứt trên hình)<small>Kéo cho trùng chỗ mặt đường xa nhất (để nguyên thì app tự dò)</small></div><input type="range" id="horR" min="0.2" max="0.75" step="0.01" style="width:120px"></div>
+  <div class="row"><div>4. Mép capô / taplo (vạch cam trên hình)<small>Kéo tới chỗ mặt đường bắt đầu bị capô che</small></div><input type="range" id="hoodR" min="0.3" max="1" step="0.01" style="width:120px"></div>
   <div class="row"><div>Đặt lại các chỉnh về mặc định</div><button class="btn g" id="resetBtn">Đặt lại</button></div>
   <div id="info"></div>
 </div></div>
@@ -92,7 +93,9 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
   function $(id) { return document.getElementById(id); }
 
   // ---------- Cài đặt ----------
-  var DEF = { fcw: 1, hw: 1, go: 1, ldw: 1, ldwMin: 50, voice: 1, beep: 1, draw: 1, fNorm: 0.69, cx: 0.5, hor: 0.5, big: 0, sign: 1 };
+  var DEF = { fcw: 1, hw: 1, go: 1, ldw: 1, ldwMin: 50, voice: 1, beep: 1, draw: 1, fNorm: 0.69, cx: 0.5, hor2: 0, hood: 0, big: 0, sign: 1 };
+  function HOR() { return cfg.hor2 || S.ah || (vh() > vw() ? 0.36 : 0.45); }
+  function HOOD() { var h = cfg.hood || (vh() > vw() ? 0.52 : 0.88); return Math.max(h, HOR() + 0.1); }
   var cfg = Object.assign({}, DEF);
   try { Object.assign(cfg, JSON.parse(localStorage.getItem('gofacam_cfg') || '{}')); } catch (e) {}
   function save() { try { localStorage.setItem('gofacam_cfg', JSON.stringify(cfg)); } catch (e) {} }
@@ -337,14 +340,14 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
   }
   function xAt(L, y) { return L.m * y + L.c; }
   function inCorridor(bx, by) {
-    if (by <= cfg.hor + 0.02) return false;
+    if (by <= HOR() + 0.01 || by > HOOD() + 0.05) return false;
     var L = S.lanes.L, R = S.lanes.R;
     if (L && R) {
       var xl = xAt(L, by), xr = xAt(R, by), mg = (xr - xl) * 0.08;
       if (xr - xl > 0.05) return bx > xl - mg && bx < xr + mg;
     }
-    var f = (by - cfg.hor) / (1 - cfg.hor);
-    var half = 0.035 + 0.24 * f;
+    var f = Math.min(1, (by - HOR()) / (HOOD() - HOR()));
+    var half = 0.03 + 0.2 * f;
     return Math.abs(bx - cfg.cx) < half;
   }
   function onDets(r, now) {
@@ -440,7 +443,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
     var v = speed();
     S.ldNow = 0;
     if (!cfg.ldw || v == null || v * 3.6 < cfg.ldwMin) { S.ldT = 0; return; }
-    var yb = 0.92, L = S.lanes.L, R = S.lanes.R, c = cfg.cx, side = 0;
+    var yb = HOOD() - 0.02, L = S.lanes.L, R = S.lanes.R, c = cfg.cx, side = 0;
     var xl = L ? xAt(L, yb) : null, xr = R ? xAt(R, yb) : null;
     if (xl != null && xr != null) {
       var w = xr - xl;
@@ -475,10 +478,11 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
   }
   function laneStep(now) {
     var W = vw(), H = vh();
+    LW = H > W ? 220 : 160;
     var LH = Math.round(LW * H / W);
     if (lc.width !== LW || lc.height !== LH) { lc.width = LW; lc.height = LH; }
     lx.drawImage(S.el, 0, 0, LW, LH);
-    var y0 = Math.floor(LH * (cfg.hor + 0.04)), y1 = Math.floor(LH * 0.95);
+    var y0 = Math.floor(LH * (HOR() + 0.025)), y1 = Math.floor(LH * (HOOD() - 0.005));
     var rows = y1 - y0;
     if (rows < 10) return;
     var px = lx.getImageData(0, y0, LW, rows).data;
@@ -502,8 +506,9 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
     }
     var L = fitLine(PL, -1), R = fitLine(PR, 1);
     if (L && R) {
-      var vy = (R.c - L.c) / (L.m - R.m), wb = xAt(R, 0.92) - xAt(L, 0.92);
-      if (!(vy > cfg.hor - 0.25 && vy < cfg.hor + 0.15) || wb < 0.15 || wb > 1.8) { if (L.n > R.n) R = null; else L = null; }
+      var yb0 = HOOD() - 0.02, vy = (R.c - L.c) / (L.m - R.m), wb = xAt(R, yb0) - xAt(L, yb0);
+      if (!(vy > HOR() - 0.2 && vy < HOR() + 0.08) || wb < 0.12 || wb > 1.8) { if (L.n > R.n) R = null; else L = null; }
+      else if (!cfg.hor2) S.ah = Math.min(0.7, Math.max(0.2, (S.ah || HOR()) * 0.97 + vy * 0.03));
     }
     S.lanes.L = smoothLane(S.lanes.L, L, now);
     S.lanes.R = smoothLane(S.lanes.R, R, now);
@@ -541,7 +546,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
   function smoothLane(old, nw, now) {
     if (!nw) return old && now - old.t < 600 ? old : null;
     if (!old || now - old.t > 600) { nw.t = now; return nw; }
-    var ya = cfg.hor + 0.06, yb = 0.95, a = 0.35;
+    var ya = HOR() + 0.04, yb = HOOD(), a = 0.35;
     var xa = xAt(old, ya) * (1 - a) + xAt(nw, ya) * a, xb = xAt(old, yb) * (1 - a) + xAt(nw, yb) * a;
     var m = (xb - xa) / (yb - ya);
     return { m: m, c: xa - m * ya, n: nw.n, t: now };
@@ -562,27 +567,32 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
     var lw = Math.max(2, W / 220);
     if (S.setOpen) {
       x.setLineDash([lw * 4, lw * 3]); x.strokeStyle = '#ffd23f'; x.lineWidth = lw;
-      x.beginPath(); x.moveTo(0, cfg.hor * H); x.lineTo(W, cfg.hor * H); x.stroke();
-      x.beginPath(); x.moveTo(cfg.cx * W, cfg.hor * H); x.lineTo(cfg.cx * W, H); x.stroke();
+      x.beginPath(); x.moveTo(0, HOR() * H); x.lineTo(W, HOR() * H); x.stroke();
+      x.beginPath(); x.moveTo(cfg.cx * W, HOR() * H); x.lineTo(cfg.cx * W, HOOD() * H); x.stroke();
+      x.strokeStyle = '#ff8c1a'; x.beginPath(); x.moveTo(0, HOOD() * H); x.lineTo(W, HOOD() * H); x.stroke();
       x.setLineDash([]);
     }
     if (cfg.draw) {
+      var hy = HOR() + 0.03, by2 = HOOD(), LL = S.lanes.L, RR = S.lanes.R;
+      x.beginPath();
+      if (LL && RR) { x.moveTo(xAt(LL, hy) * W, hy * H); x.lineTo(xAt(RR, hy) * W, hy * H); x.lineTo(xAt(RR, by2) * W, by2 * H); x.lineTo(xAt(LL, by2) * W, by2 * H); x.fillStyle = 'rgba(46,230,170,.13)'; x.fill(); }
+      else { var hw0 = 0.03 * W, hw1 = 0.23 * W; x.moveTo(cfg.cx * W - hw0, hy * H); x.lineTo(cfg.cx * W + hw0, hy * H); x.lineTo(cfg.cx * W + hw1, by2 * H); x.lineTo(cfg.cx * W - hw1, by2 * H); x.closePath(); x.setLineDash([lw * 3, lw * 3]); x.strokeStyle = 'rgba(255,255,255,.35)'; x.lineWidth = lw; x.stroke(); x.setLineDash([]); }
       ['L', 'R'].forEach(function (k) {
         var Ln = S.lanes[k];
         if (!Ln) return;
         var bad = S.ldNow && ((k === 'L' && S.ldNow < 0) || (k === 'R' && S.ldNow > 0));
         x.strokeStyle = bad ? '#ff3b4a' : 'rgba(46,230,170,.9)'; x.lineWidth = lw * 2.2;
-        var ya = cfg.hor + 0.06;
-        x.beginPath(); x.moveTo(xAt(Ln, ya) * W, ya * H); x.lineTo(xAt(Ln, 1) * W, H); x.stroke();
+        var ya = HOR() + 0.03;
+        x.beginPath(); x.moveTo(xAt(Ln, ya) * W, ya * H); x.lineTo(xAt(Ln, HOOD()) * W, HOOD() * H); x.stroke();
       });
       if (S.sBox && Date.now() - S.sBox.t < 800) { x.strokeStyle = '#ffd23f'; x.lineWidth = lw * 2; x.strokeRect(S.sBox.x * W, S.sBox.y * H, S.sBox.w * W, S.sBox.h * H); }
       x.font = '700 ' + Math.round(lw * 9) + 'px system-ui,Arial';
       for (var i = 0; i < S.dets.length; i++) {
         var d = S.dets[i], isL = S.lead && d === S.lead;
-        var col = !isL ? 'rgba(255,255,255,.75)' : S.lvl === 3 ? '#ff3b4a' : S.lvl === 2 ? '#ffb347' : '#2ee6aa';
+        var col = !isL ? 'rgba(255,255,255,.3)' : S.lvl === 3 ? '#ff3b4a' : S.lvl === 2 ? '#ffb347' : '#2ee6aa';
         x.strokeStyle = col; x.lineWidth = isL ? lw * 2 : lw;
         x.strokeRect(d.x * W, d.y * H, d.w * W, d.h * H);
-        if (isL || d.d < 30) {
+        if (isL) {
           var t = Math.round(isL ? (d.dS || d.d) : d.d) + 'm';
           x.fillStyle = 'rgba(0,0,0,.6)';
           var tw = x.measureText(t).width;
@@ -663,7 +673,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
       var k = el.getAttribute('data-k');
       if (el.type === 'checkbox') el.checked = !!cfg[k]; else el.value = String(cfg[k]);
     });
-    $('horR').value = cfg.hor;
+    $('horR').value = HOR(); $('hoodR').value = HOOD();
     $('set').classList.add('show');
   }
   function closeSet() { S.setOpen = false; $('set').classList.remove('show'); }
@@ -676,7 +686,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
       save();
     });
   });
-  $('horR').addEventListener('input', function () { cfg.hor = +this.value; save(); });
+  $('horR').addEventListener('input', function () { cfg.hor2 = +this.value; save(); });
+  $('hoodR').addEventListener('input', function () { cfg.hood = +this.value; save(); });
   $('calBtn').onclick = function () {
     var dk = +$('calD').value;
     if (!S.on) { toast('Bật camera trước đã'); return; }
@@ -691,13 +702,13 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
   $('cenBtn').onclick = function () {
     var L = S.lanes.L, R = S.lanes.R;
     if (!L || !R) { toast('Chưa thấy đủ 2 vạch làn. Chờ lúc đường có vạch rõ.', 3500); return; }
-    var c = (xAt(L, 0.92) + xAt(R, 0.92)) / 2;
+    var c = (xAt(L, HOOD() - 0.02) + xAt(R, HOOD() - 0.02)) / 2;
     if (c < 0.2 || c > 0.8) { toast('Lệch quá nhiều, kiểm tra lại chỗ gắn điện thoại', 3500); return; }
     cfg.cx = c; save(); toast('Đã chỉnh giữa làn ✔');
   };
   $('resetBtn').onclick = function () {
-    cfg.fNorm = DEF.fNorm; cfg.cx = DEF.cx; cfg.hor = DEF.hor; save();
-    $('horR').value = cfg.hor; toast('Đã đặt lại');
+    cfg.fNorm = DEF.fNorm; cfg.cx = DEF.cx; cfg.hor2 = 0; cfg.hood = 0; S.ah = 0; save();
+    $('horR').value = HOR(); $('hoodR').value = HOOD(); toast('Đã đặt lại');
   };
 
   // ---------- Biển tốc độ ----------
