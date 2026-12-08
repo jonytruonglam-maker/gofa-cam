@@ -15,6 +15,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
 #camBox.big{width:min(94vw,560px)}
 #camBox.show{display:block}
 #media{position:relative}
+#crop{overflow:hidden;position:relative}
 #media video,#media img{display:block;width:100%;height:auto}
 #ov{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
 #hud{position:absolute;left:0;right:0;bottom:0;padding:10px 6px 3px;background:linear-gradient(transparent,rgba(0,0,0,.8));color:#fff;display:flex;justify-content:space-between;align-items:flex-end;pointer-events:none}
@@ -52,11 +53,10 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
 <div id="flash"></div>
 <div id="camBtn" title="Camera cảnh báo xe phía trước">📷</div>
 <div id="camBox">
-  <div id="media"><canvas id="ov"></canvas>
+  <div id="crop"><div id="media"><canvas id="ov"></canvas></div></div>
     <div id="stat"></div>
     <div id="tools"><button id="tBig" title="Phóng to/thu nhỏ">⤢</button><button id="tSet" title="Cài đặt">⚙</button><button id="tOff" title="Tắt camera">✕</button></div>
     <div id="hud"><div id="dist">—</div><div id="sub"></div></div>
-  </div>
 </div>
 <div id="toast"></div>
 <div id="set"><div id="setIn">
@@ -76,6 +76,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
   <h4>Biển tốc độ</h4>
   <div class="row"><div>Đọc biển giới hạn tốc độ<small>Số đọc được đưa vào vòng tốc độ của GOFA</small></div><input type="checkbox" class="sw" data-k="sign"></div>
   <h4>Âm thanh &amp; hiển thị</h4>
+  <div class="row"><div>Chỉ hiện phần mặt đường<small>Cắt bớt taplo cho khung gọn (mở bảng này sẽ hiện đủ hình để chỉnh)</small></div><input type="checkbox" class="sw" data-k="crop"></div>
   <div class="row"><div>Đọc bằng giọng nói</div><input type="checkbox" class="sw" data-k="voice"></div>
   <div class="row"><div>Tiếng bíp</div><input type="checkbox" class="sw" data-k="beep"></div>
   <div class="row"><div>Vẽ khung xe và vạch làn</div><input type="checkbox" class="sw" data-k="draw"></div>
@@ -98,7 +99,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
   function $(id) { return document.getElementById(id); }
 
   // ---------- Cài đặt ----------
-  var DEF = { fcw: 1, hw: 1, go: 1, ldw: 1, ldwMin: 50, voice: 1, beep: 1, draw: 1, fNorm: 0.69, cx: 0.5, hor2: 0, hood: 0, big: 0, sign: 1, tl: 1, ped: 1, acal: 1, eco: 1 };
+  var DEF = { fcw: 1, hw: 1, go: 1, ldw: 1, ldwMin: 50, voice: 1, beep: 1, draw: 1, fNorm: 0.69, cx: 0.5, hor2: 0, hood: 0, big: 0, sign: 1, tl: 1, ped: 1, acal: 1, eco: 1, crop: 1, size: 0 };
   function HOR() { return cfg.hor2 || S.ah || (vh() > vw() ? 0.36 : 0.45); }
   function HOOD() { var h = cfg.hood || (vh() > vw() ? 0.52 : 0.88); return Math.max(h, HOR() + 0.1); }
   var cfg = Object.assign({}, DEF);
@@ -315,7 +316,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
   function showBox(v) {
     var b = $('camBox');
     b.classList.toggle('show', !!v);
-    b.classList.toggle('big', !!cfg.big);
+    b.classList.remove('big');
+    b.style.width = ['172px', 'min(64vw,300px)', 'min(96vw,560px)'][cfg.size || 0];
   }
   async function wakeOn() {
     try { if (navigator.wakeLock && !S.wake) { S.wake = await navigator.wakeLock.request('screen'); S.wake.addEventListener('release', function () { S.wake = null; }); } } catch (e) {}
@@ -608,6 +610,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
         }
       }
     }
+    applyCrop(W, H);
     var L = S.lead, dist = $('dist');
     dist.textContent = L ? Math.round(L.dS || L.d) + ' m' : (S.model ? '—' : '…');
     dist.className = L ? 'l' + S.lvl : '';
@@ -618,6 +621,13 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
       $('info').textContent = 'Nhận diện: ' + (S.model ? Math.round(S.detMs) + ' ms/lần' : S.loading ? 'đang tải' : 'chưa có') +
         ' · Làn: ' + Math.round(S.laneMs) + ' ms · Camera ' + W + '×' + H + ' · Hệ số ' + cfg.fNorm.toFixed(3) + ' · Biển: thấy ' + S.sDbg.ring + ' vòng đỏ, đọc ra số ' + S.sDbg.ok + ', bỏ biển tải/cao ' + S.sDbg.notSpeed;
     }
+  }
+  function applyCrop(W, H) {
+    var cr = $('crop'), md = $('media'), bw = $('camBox').clientWidth, fh = bw * H / W;
+    if (cfg.crop && !S.setOpen) {
+      var t = Math.max(0, HOR() - 0.12), b = Math.min(1, HOOD() + 0.04);
+      cr.style.height = Math.round((b - t) * fh) + 'px'; md.style.marginTop = -Math.round(t * fh) + 'px';
+    } else { cr.style.height = ''; md.style.marginTop = '0'; }
   }
   function updBtn() {
     var b = $('camBtn');
@@ -660,9 +670,9 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
     updBtn();
   });
   draggable($('camBox'), 'box', function () {
-    cfg.big = cfg.big ? 0 : 1; save(); showBox(true);
+    cfg.size = ((cfg.size || 0) + 1) % 3; save(); showBox(true);
   });
-  $('tBig').onclick = function () { cfg.big = cfg.big ? 0 : 1; save(); showBox(true); };
+  $('tBig').onclick = function () { cfg.size = ((cfg.size || 0) + 1) % 3; save(); showBox(true); };
   $('tOff').onclick = function () { camStop(); toast('Đã tắt camera'); };
   $('tSet').onclick = function () { openSet(); };
   window.addEventListener('resize', function () {
@@ -843,7 +853,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
     S.signV = v; S.signT = now;
     postAll($('gofa').contentWindow, { gofaSign: v }, 3);
     var el = $('sgn');
-    if (!el) { el = document.createElement('div'); el.id = 'sgn'; el.style.cssText = 'position:absolute;left:4px;top:22px;width:40px;height:40px;border-radius:50%;border:5px solid #e63946;background:#fff;color:#000;font:800 16px system-ui,Arial;display:flex;align-items:center;justify-content:center;box-sizing:border-box;pointer-events:none'; $('media').appendChild(el); }
+    if (!el) { el = document.createElement('div'); el.id = 'sgn'; el.style.cssText = 'position:absolute;left:4px;top:22px;width:40px;height:40px;border-radius:50%;border:5px solid #e63946;background:#fff;color:#000;font:800 16px system-ui,Arial;display:flex;align-items:center;justify-content:center;box-sizing:border-box;pointer-events:none;z-index:2'; $('camBox').appendChild(el); }
     el.textContent = v;
     if (isNew) { if (cfg.voice) speak('Biển tốc độ ' + v); toast('Biển tốc độ ' + v + ' km/h', 2500); }
   }
