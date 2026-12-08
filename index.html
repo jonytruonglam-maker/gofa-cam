@@ -68,6 +68,11 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
   <h4>Làn đường</h4>
   <div class="row"><div>Cảnh báo lệch làn<small>Cần đường có vạch kẻ rõ</small></div><input type="checkbox" class="sw" data-k="ldw"></div>
   <div class="row"><div>Chỉ cảnh báo lệch làn từ</div><select data-k="ldwMin"><option value="30">30 km/h</option><option value="40">40 km/h</option><option value="50">50 km/h</option><option value="60">60 km/h</option></select></div>
+  <h4>Thêm</h4>
+  <div class="row"><div>Báo "Đèn xanh rồi"<small>Khi đang dừng đèn đỏ</small></div><input type="checkbox" class="sw" data-k="tl"></div>
+  <div class="row"><div>Cảnh báo người đi bộ / xe đạp trong làn<small>Khi chạy dưới 40 km/h</small></div><input type="checkbox" class="sw" data-k="ped"></div>
+  <div class="row"><div>Tự chỉnh khoảng cách<small>Mỗi lần chạy chậm lại rồi dừng sau một ô tô (tắt nếu đã chỉnh tay)</small></div><input type="checkbox" class="sw" data-k="acal"></div>
+  <div class="row"><div>Tự tiết kiệm pin / đỡ nóng máy<small>Giảm tải khi pin dưới 25%, máy chậm, đứng yên; tắt camera khi đứng yên 10 phút</small></div><input type="checkbox" class="sw" data-k="eco"></div>
   <h4>Biển tốc độ</h4>
   <div class="row"><div>Đọc biển giới hạn tốc độ<small>Số đọc được đưa vào vòng tốc độ của GOFA</small></div><input type="checkbox" class="sw" data-k="sign"></div>
   <h4>Âm thanh &amp; hiển thị</h4>
@@ -93,7 +98,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
   function $(id) { return document.getElementById(id); }
 
   // ---------- Cài đặt ----------
-  var DEF = { fcw: 1, hw: 1, go: 1, ldw: 1, ldwMin: 50, voice: 1, beep: 1, draw: 1, fNorm: 0.69, cx: 0.5, hor2: 0, hood: 0, big: 0, sign: 1 };
+  var DEF = { fcw: 1, hw: 1, go: 1, ldw: 1, ldwMin: 50, voice: 1, beep: 1, draw: 1, fNorm: 0.69, cx: 0.5, hor2: 0, hood: 0, big: 0, sign: 1, tl: 1, ped: 1, acal: 1, eco: 1 };
   function HOR() { return cfg.hor2 || S.ah || (vh() > vw() ? 0.36 : 0.45); }
   function HOOD() { var h = cfg.hood || (vh() > vw() ? 0.52 : 0.88); return Math.max(h, HOR() + 0.1); }
   var cfg = Object.assign({}, DEF);
@@ -291,7 +296,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
     wakeOn();
     loadModel();
     S.hist = []; S.lead = null; S.lanes = { L: null, R: null };
-    S.sv = []; S.sDbg = { ring: 0, ok: 0, notSpeed: 0 }; detLoop(); laneLoop(); drawLoop(); signLoop();
+    S.sv = []; S.sDbg = { ring: 0, ok: 0, notSpeed: 0 }; S.cal = []; S.calStop = 0; S.stillT = 0; S.tlRed = 0; S.tlG = 0; S.tls = []; detLoop(); laneLoop(); drawLoop(); signLoop();
     if (!localStorage.getItem('gofacam_hint')) {
       toast('Gắn điện thoại lên kính lái, camera sau nhìn thẳng ra đường', 5000);
       try { localStorage.setItem('gofacam_hint', '1'); } catch (e) {}
@@ -336,7 +341,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
       S.detMs = S.detMs ? S.detMs * 0.8 + dt * 0.2 : dt;
     }
     var spent = performance.now() - t0;
-    setTimeout(detLoop, Math.max(25, 130 - spent));
+    setTimeout(detLoop, Math.max(25, 130 * slowF() - spent));
   }
   function xAt(L, y) { return L.m * y + L.c; }
   function inCorridor(bx, by) {
@@ -353,9 +358,10 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
   function onDets(r, now) {
     var isImg = S.el.tagName === 'IMG';
     var W = isImg ? S.el.width : vw(), H = isImg ? S.el.height : vh(), LS = Math.max(W, H);
-    var out = [];
+    var out = [], tl = [];
     for (var i = 0; i < r.length; i++) {
       var d = r[i], sz = SIZE[d.class];
+      if (d.class === 'traffic light') { tl.push(d.bbox); continue; }
       if (!sz) continue;
       var b = d.bbox;
       var o = { cls: d.class, s: d.score, x: b[0] / W, y: b[1] / H, w: b[2] / W, h: b[3] / H };
@@ -367,7 +373,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
       o.inC = inCorridor(o.bx, o.by);
       out.push(o);
     }
-    S.dets = out;
+    S.dets = out; S.tls = tl;
     var lead = null;
     for (i = 0; i < out.length; i++) {
       var c = out[i];
@@ -437,7 +443,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
         }
       } else if (v > 2.5) { S.stop = null; S.goSaid = 0; }
     }
-    updBtn();
+    extra(now, v);
+    if (S.on) updBtn();
   }
   function laneAssess(now) {
     var v = speed();
@@ -467,7 +474,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
     try { if (ready()) laneStep(Date.now()); } catch (e) {}
     var dt = performance.now() - t0;
     S.laneMs = S.laneMs ? S.laneMs * 0.8 + dt * 0.2 : dt;
-    setTimeout(laneLoop, 85);
+    setTimeout(laneLoop, 85 * slowF());
   }
   function inBox(nx, ny) {
     for (var i = 0; i < S.dets.length; i++) {
@@ -606,7 +613,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
     dist.className = L ? 'l' + S.lvl : '';
     var v = speed();
     var ln = (S.lanes.L ? 1 : 0) + (S.lanes.R ? 1 : 0);
-    $('sub').innerHTML = (L ? NAME[L.cls] + '<br>' : '') + (v != null ? Math.round(v * 3.6) + ' km/h' : 'chờ GPS') + ' · làn ' + (ln === 2 ? '✔' : ln === 1 ? '½' : '✖');
+    $('sub').innerHTML = (L ? NAME[L.cls] + '<br>' : '') + (v != null ? Math.round(v * 3.6) + ' km/h' : 'chờ GPS') + ' · làn ' + (ln === 2 ? '✔' : ln === 1 ? '½' : '✖') + (S.ecoWhy ? ' · 🐢 ' + S.ecoWhy : '');
     if (S.setOpen) {
       $('info').textContent = 'Nhận diện: ' + (S.model ? Math.round(S.detMs) + ' ms/lần' : S.loading ? 'đang tải' : 'chưa có') +
         ' · Làn: ' + Math.round(S.laneMs) + ' ms · Camera ' + W + '×' + H + ' · Hệ số ' + cfg.fNorm.toFixed(3) + ' · Biển: thấy ' + S.sDbg.ring + ' vòng đỏ, đọc ra số ' + S.sDbg.ok + ', bỏ biển tải/cao ' + S.sDbg.notSpeed;
@@ -696,7 +703,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
     var k = S.kHist.slice().sort(function (a, b) { return a - b; })[S.kHist.length >> 1];
     var f = dk / k;
     if (f < 0.3 || f > 1.6) { toast('Số đo lạ, thử lại (xe phải nằm trọn trong hình)', 3500); return; }
-    cfg.fNorm = f; save(); S.hist = [];
+    cfg.fNorm = f; cfg.calMan = 1; save(); S.hist = [];
     toast('Đã chỉnh khoảng cách ✔', 2500);
   };
   $('cenBtn').onclick = function () {
@@ -707,7 +714,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
     cfg.cx = c; save(); toast('Đã chỉnh giữa làn ✔');
   };
   $('resetBtn').onclick = function () {
-    cfg.fNorm = DEF.fNorm; cfg.cx = DEF.cx; cfg.hor2 = 0; cfg.hood = 0; S.ah = 0; save();
+    cfg.fNorm = DEF.fNorm; cfg.cx = DEF.cx; cfg.hor2 = 0; cfg.hood = 0; S.ah = 0; cfg.calMan = 0; cfg.calN = 0; save();
     $('horR').value = HOR(); $('hoodR').value = HOOD(); toast('Đã đặt lại');
   };
 
@@ -782,7 +789,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
   function signLoop() {
     if (!S.on) return;
     try { if (cfg.sign && ready()) signStep(Date.now()); } catch (e) {}
-    setTimeout(signLoop, 260);
+    setTimeout(signLoop, 260 * slowF());
   }
   function signStep(now) {
     var W = vw(), H = vh(), SH = Math.round(SW * H / W);
@@ -839,6 +846,99 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
     if (!el) { el = document.createElement('div'); el.id = 'sgn'; el.style.cssText = 'position:absolute;left:4px;top:22px;width:40px;height:40px;border-radius:50%;border:5px solid #e63946;background:#fff;color:#000;font:800 16px system-ui,Arial;display:flex;align-items:center;justify-content:center;box-sizing:border-box;pointer-events:none'; $('media').appendChild(el); }
     el.textContent = v;
     if (isNew) { if (cfg.voice) speak('Biển tốc độ ' + v); toast('Biển tốc độ ' + v + ' km/h', 2500); }
+  }
+
+  // ---------- Thêm: đèn xanh, người đi bộ, tự chỉnh khoảng cách, tiết kiệm ----------
+  var BAT = null;
+  try { if (navigator.getBattery) navigator.getBattery().then(function (b) { BAT = b; }); } catch (e) {}
+  function slowF() {
+    var f = 1; S.ecoWhy = '';
+    if (!cfg.eco) return 1;
+    if (BAT && !BAT.charging && BAT.level < 0.25) { f = 2.5; S.ecoWhy = 'pin yếu'; }
+    if (S.detMs > 380) { f = Math.max(f, 2); S.ecoWhy = S.ecoWhy || 'máy nóng/chậm'; }
+    if (S.stillT && Date.now() - S.stillT > 60000) { f = Math.max(f, 2); S.ecoWhy = S.ecoWhy || 'đang dừng'; }
+    return f;
+  }
+  var tc = document.createElement('canvas'), tx = tc.getContext('2d', { willReadFrequently: true });
+  function tlColor(b) {
+    var k = S.el.tagName === 'IMG' ? vw() / S.el.width : 1;
+    var w = b[2] * k, h = b[3] * k;
+    if (w < 4 || h < 8) return 0;
+    tc.width = 16; tc.height = 32;
+    tx.drawImage(S.el, b[0] * k, b[1] * k, w, h, 0, 0, 16, 32);
+    var d = tx.getImageData(0, 0, 16, 32).data, red = 0, grn = 0;
+    for (var i = 0; i < d.length; i += 4) {
+      var r = d[i], g = d[i + 1], bl = d[i + 2];
+      if (Math.max(r, g, bl) < 150) continue;
+      if (r > 170 && r - g > 60 && r - bl > 60) red++;
+      else if (g > 150 && g - r > 40 && (bl > 80 || g - bl > 20)) grn++;
+    }
+    if (red >= 6 && red > grn * 2) return 1;
+    if (grn >= 6 && grn > red * 2) return 2;
+    return 0;
+  }
+  function tlCheck(now, v) {
+    if (v == null || v > 1) { S.tlRed = 0; S.tlG = 0; return; }
+    var best = null, T = S.tls || [];
+    for (var i = 0; i < T.length; i++) if (!best || T[i][3] > best[3]) best = T[i];
+    if (!best) return;
+    var c = tlColor(best);
+    if (c === 1) { if (!S.tlRed) S.tlRed = now; S.tlG = 0; }
+    else if (c === 2 && S.tlRed && now - S.tlRed > 2000) {
+      S.tlG++;
+      if (S.tlG >= 2) { alarm('tl', 'Đèn xanh rồi', 20000, 'info'); S.tlRed = 0; S.tlG = 0; }
+    }
+  }
+  function calStep(now, v) {
+    var L = S.lead;
+    if (!cfg.acal || cfg.calMan || v == null) return;
+    if (!L || L.cut || !(L.cls === 'car' || L.cls === 'truck' || L.cls === 'bus')) { S.cal = []; S.calStop = 0; return; }
+    if (S.cal.length && now - S.cal[S.cal.length - 1].t > 900) { S.cal = []; S.calStop = 0; }
+    S.cal.push({ t: now, k: L.k, v: v });
+    while (S.cal.length && now - S.cal[0].t > 10000) S.cal.shift();
+    if (v > 0.5) { S.calStop = 0; return; }
+    if (!S.calStop) S.calStop = now;
+    if (now - S.calStop < 3000) return;
+    var A = [], B = [], i;
+    for (i = 0; i < S.cal.length; i++) (S.cal[i].t < S.calStop ? A : B).push(S.cal[i]);
+    S.cal = []; S.calStop = 0;
+    if (A.length < 8 || B.length < 4) return;
+    var kb = 0; for (i = 0; i < B.length; i++) kb += B[i].k; kb /= B.length;
+    var sd = 0; for (i = 0; i < B.length; i++) sd += (B[i].k - kb) * (B[i].k - kb); sd = Math.sqrt(sd / B.length);
+    if (sd / kb > 0.06 || Math.abs(A[A.length - 1].k - kb) / kb > 0.25) return;
+    var s = [0], vmax = 0;
+    for (i = 1; i < A.length; i++) s.push(s[i - 1] + (A[i].v + A[i - 1].v) * 0.5 * (A[i].t - A[i - 1].t) * 0.001);
+    for (i = 0; i < A.length; i++) vmax = Math.max(vmax, A[i].v);
+    if (s[s.length - 1] < 6 || vmax < 2) return;
+    var n = A.length, ms = 0, mk = 0;
+    for (i = 0; i < n; i++) { ms += s[i]; mk += A[i].k; }
+    ms /= n; mk /= n;
+    var sxy = 0, sxx = 0, syy = 0;
+    for (i = 0; i < n; i++) { var dxs = s[i] - ms, dyk = A[i].k - mk; sxy += dxs * dyk; sxx += dxs * dxs; syy += dyk * dyk; }
+    if (!sxx || !syy) return;
+    var b = sxy / sxx, r2 = (sxy * sxy) / (sxx * syy);
+    if (b >= 0 || r2 < 0.85) return;
+    var f = -1 / b;
+    if (f < 0.4 || f > 1.3) return;
+    var cn = Math.max(1, cfg.calN || 0);
+    cfg.fNorm = (cfg.fNorm * cn + f) / (cn + 1);
+    cfg.calN = Math.min(10, (cfg.calN || 0) + 1);
+    save(); S.hist = [];
+    toast('📏 Đã tự chỉnh khoảng cách (lần ' + cfg.calN + ')', 2500);
+  }
+  function extra(now, v) {
+    if (v != null && v < 0.5) {
+      if (!S.stillT) S.stillT = now;
+      if (cfg.eco && now - S.stillT > 600000) { camStop(); toast('Đứng yên 10 phút – đã tắt camera cho đỡ nóng máy', 5000); return; }
+    } else S.stillT = 0;
+    if (cfg.ped && v != null && v > 2 && v < 11.2) {
+      for (var i = 0; i < S.dets.length; i++) {
+        var o = S.dets[i];
+        if ((o.cls === 'person' || o.cls === 'bicycle') && o.inC && o.d < 18) { alarm('ped', o.cls === 'person' ? 'Coi chừng người đi bộ' : 'Coi chừng xe đạp', 8000, 'warn'); break; }
+      }
+    }
+    if (cfg.tl) tlCheck(now, v);
+    calStep(now, v);
   }
 
   // ---------- Bật/tắt từ Cài đặt của GOFA ----------
