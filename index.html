@@ -346,7 +346,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
     return Math.abs(bx - cfg.cx) < half;
   }
   function onDets(r, now) {
-    var W = vw(), H = vh(), LS = Math.max(W, H);
+    var isImg = S.el.tagName === 'IMG';
+    var W = isImg ? S.el.width : vw(), H = isImg ? S.el.height : vh(), LS = Math.max(W, H);
     var out = [];
     for (var i = 0; i < r.length; i++) {
       var d = r[i], sz = SIZE[d.class];
