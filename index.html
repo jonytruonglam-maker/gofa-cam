@@ -65,9 +65,18 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
 #recBar i{display:inline-block;width:11px;height:11px;border-radius:50%;background:#fff;margin-right:7px;animation:recb 1s infinite}
 @keyframes recb{50%{opacity:.15}}
 #camBox.rec{border-color:#e63946;box-shadow:0 0 0 3px rgba(230,57,70,.6)}
+#splash{position:fixed;inset:0;z-index:90;background:linear-gradient(160deg,#0B6D72,#08414a);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;font-family:system-ui,Roboto,Arial;transition:opacity .4s}
+#splash.off{opacity:0;pointer-events:none}
+#splash h1{margin:0;font-size:34px;letter-spacing:1px}
+#spSpd{width:150px;height:150px;border-radius:50%;border:6px solid #f4c430;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(0,0,0,.18)}
+#spSpd b{font-size:54px;line-height:1}#spSpd small{font-size:15px;opacity:.85}
+#spMsg{font-size:15px;opacity:.9;text-align:center;padding:0 24px;min-height:20px}
+.spBtn{background:#f4c430;color:#08414a;border:0;border-radius:24px;padding:11px 22px;font:800 16px system-ui,Roboto,Arial}
+.spBtn.g{background:rgba(255,255,255,.18);color:#fff}
 </style>
 </head>
 <body>
+<div id="splash"><h1>Hoa Tiêu</h1><div id="spSpd"><b id="spV">—</b><small>km/h</small></div><div id="spMsg">Đang tải bản đồ…</div><button class="spBtn" id="spTest">🔊 Thử giọng</button><button class="spBtn g" id="spGo" style="display:none">Vào bản đồ</button></div>
 <iframe id="gofa" allow="geolocation *; autoplay *; clipboard-read *; clipboard-write *; fullscreen *; screen-wake-lock *; web-share *; picture-in-picture *; encrypted-media *; accelerometer *; gyroscope *; magnetometer *"></iframe>
 <div id="flash"></div>
 <div id="camBtn" title="Camera cảnh báo xe phía trước">📷</div>
@@ -96,6 +105,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
 <div id="toast"></div>
 <div id="set"><div id="setIn">
   <h3>📷 Camera cảnh báo <button class="btn g" id="setClose">Đóng</button></h3>
+  <div class="row"><div>🔊 Thử giọng nói<small>Bấm để nghe thử – không có tiếng thì làm theo hướng dẫn hiện ra</small></div><button class="btn g" id="setTest">Nghe thử</button></div>
   <h4>Xe phía trước</h4>
   <div class="row"><div>Cảnh báo khoảng cách / sắp đụng<small>Kêu gấp khi xe trước tới gần nhanh</small></div><input type="checkbox" class="sw" data-k="fcw"></div>
   <div class="row"><div>Dưới 60 km/h: nhắc khi cách xe trước dưới<small>Từ 60 km/h app dùng mốc Thông tư 38/2024: 35 m (60 km/h), 55 m (đến 80), 70 m (đến 100), 100 m (đến 120)</small></div><select data-k="hw"><option value="0.7">0,7 giây</option><option value="1">1 giây</option><option value="1.5">1,5 giây</option><option value="2">2 giây</option></select></div>
@@ -1468,6 +1478,37 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
   try { EN = localStorage.getItem('gofacam_en') !== '0'; } catch (e) {}
   function applyEn() { $('camBtn').style.display = EN ? '' : 'none'; $('recBtn').style.display = 'none'; }
   applyEn();
+  // ---------- Màn chào: hiện tốc độ GPS ngay, bản đồ GOFA tải ngầm phía sau ----------
+  (function () {
+    var sp = $('splash'), done = false, wid = null;
+    function hide() { if (done) return; done = true; sp.classList.add('off'); setTimeout(function () { sp.style.display = 'none'; }, 450); try { if (wid != null) navigator.geolocation.clearWatch(wid); } catch (e) {} }
+    try {
+      wid = navigator.geolocation.watchPosition(function (p) {
+        var v = p.coords.speed; $('spV').textContent = v != null && v >= 0 ? Math.round(v * 3.6) : '0';
+      }, function () {}, { enableHighAccuracy: true, maximumAge: 1000 });
+    } catch (e) {}
+    $('gofa').addEventListener('load', function () { $('spMsg').textContent = 'Sắp xong…'; setTimeout(hide, 1800); });
+    setTimeout(function () { $('spGo').style.display = ''; }, 6000);
+    setTimeout(hide, 20000);
+    $('spGo').onclick = hide;
+    $('spTest').onclick = function (e) { e.stopPropagation(); testVoice($('spMsg')); };
+    $('setTest').onclick = function () { testVoice(null); };
+  })();
+  function testVoice(msgEl) {
+    try { audioInit(); } catch (e) {}
+    function show(t) { if (msgEl) msgEl.textContent = t; else toast(t, 6000); }
+    speak('Xin chào, đây là giọng nói Hoa Tiêu', true);
+    var st = '';
+    try { if (NATIVE && NATIVE.ttsStatus) st = NATIVE.ttsStatus(); } catch (e) {}
+    if (st === 'novi' || st === 'fail') {
+      show('Máy chưa có giọng tiếng Việt. Vào Cài đặt → Chuyển văn bản thành giọng nói → Google → cài gói Tiếng Việt.');
+      try { if (NATIVE.openTtsSettings) setTimeout(function () { NATIVE.openTtsSettings(); }, 2500); } catch (e) {}
+    } else if (!NATIVE && !('speechSynthesis' in window)) {
+      show('Trình duyệt này không có giọng đọc. Hãy dùng app Hoa Tiêu hoặc Chrome.');
+    } else {
+      show('Nghe thấy tiếng là được. Không có tiếng: tăng âm lượng phương tiện, hoặc cài gói giọng Tiếng Việt của Google.');
+    }
+  }
   window.addEventListener('message', function (e) {
     var d = e.data;
     if (!d || typeof d !== 'object' || !('gofacam' in d) || Q.get('auto')) return;
