@@ -76,7 +76,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
     <div id="tools"><button id="tBig" title="Phóng to/thu nhỏ">⤢</button><button id="tSet" title="Cài đặt">⚙</button><button id="tOff" title="Tắt camera">✕</button></div>
     <div id="hud"><div id="dist">—</div><div id="sub"></div></div>
 </div>
-<div id="recBtn" title="Video lỗi: quay và lưu">🎞</div>
+<div id="recBtn" title="Video lỗi: quay và lưu" style="display:none">🎞</div>
 <div id="recBar"><i></i><span id="recTxt">ĐANG QUAY 0:00</span> · bấm để dừng</div>
 <div id="lib"><div id="libIn">
   <h3>🎞 Video lỗi đã lưu <button class="btn g" id="libClose">Đóng</button></h3>
@@ -1455,9 +1455,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
     var inf = $('upInfo'); if (inf) inf.textContent = 'Mạng: ' + (wifiOk() ? 'wifi' : '4G/5G') + ' · Drive: thư mục GOFA – Video lỗi';
   }
   function upQueue(id) { UPS.force[id] = 1; delete UPS.err[id]; upTick(); }
-  setInterval(upTick, 60000);
-  setTimeout(upTick, 15000);
-  try { if (navigator.connection) navigator.connection.addEventListener('change', function () { setTimeout(upTick, 3000); }); } catch (e) {}
+  // Đã gỡ quay video lỗi: không tự gửi video lên Drive nữa
   $('upOn').onchange = function () { cfg.up = this.checked ? 1 : 0; save(); if (cfg.up) upTick(); libRender(); };
   $('upWifi').onchange = function () { cfg.upWifi = this.checked ? 1 : 0; save(); upTick(); libRender(); };
   draggable($('recBtn'), 'rec2', function () { audioInit(); if (R) recStop(); else libOpen(); });
@@ -1465,7 +1463,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
   // ---------- Bật/tắt từ Cài đặt của GOFA ----------
   var EN = false;
   try { EN = localStorage.getItem('gofacam_en') !== '0'; } catch (e) {}
-  function applyEn() { $('camBtn').style.display = EN ? '' : 'none'; $('recBtn').style.display = EN ? '' : 'none'; }
+  function applyEn() { $('camBtn').style.display = EN ? '' : 'none'; $('recBtn').style.display = 'none'; }
   applyEn();
   window.addEventListener('message', function (e) {
     var d = e.data;
