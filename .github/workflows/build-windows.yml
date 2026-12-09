@@ -1,0 +1,44 @@
+name: Build Windows
+on:
+  push:
+    paths:
+      - 'windows/**'
+      - '.github/workflows/build-windows.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ve logo, tao icon va anh man chao
+        shell: pwsh
+        working-directory: windows
+        run: |
+          python -m pip install --quiet pillow
+          python logo.py logo.png 512
+          python -c "from PIL import Image; im=Image.open('logo.png').convert('RGBA').resize((256,256), Image.LANCZOS); im.save('app.ico', sizes=[(16,16),(24,24),(32,32),(48,48),(64,64),(128,128),(256,256)])"
+          python -c "from PIL import Image; Image.open('logo.png').convert('RGBA').resize((360,360), Image.LANCZOS).save('splash.png')"
+      - name: Build app
+        working-directory: windows
+        run: dotnet build HoaTieu.csproj -c Release
+      - name: Cai Inno Setup neu chua co
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+      - name: Dong goi bo cai
+        working-directory: windows
+        shell: pwsh
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=1.0.${{ github.run_number }}" setup.iss
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HoaTieu-Setup.exe
+          path: dist/HoaTieu-Setup.exe
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: win-v${{ github.run_number }}
+          name: Hoa Tieu Windows ban ${{ github.run_number }}
+          files: dist/HoaTieu-Setup.exe
