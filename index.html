@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#0b1d26">
-<title>Lâm Né Phạt</title>
+<title>Hoa Tiêu</title>
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:system-ui,Roboto,Arial,sans-serif;-webkit-tap-highlight-color:transparent}
 #gofa{position:fixed;inset:0;width:100%;height:100%;border:0;display:block}
@@ -86,6 +86,9 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
     <button class="btn g" id="libAdd">➕ Thêm video từ máy</button>
     <input type="file" id="libFile" accept="video/*" multiple style="display:none">
   </div>
+  <div class="row"><div>☁ Tự gửi video lỗi lên Google Drive<small>Thư mục "GOFA – Video lỗi" – Claude tự vào đó lấy để sửa lỗi</small></div><input type="checkbox" class="sw" id="upOn"></div>
+  <div class="row"><div>Video lớn chỉ gửi khi có wifi<small>Ảnh tóm tắt + nhật ký (nhẹ) vẫn gửi ngay bằng 4G</small></div><input type="checkbox" class="sw" id="upWifi"></div>
+  <div id="upInfo" style="font-size:12px;opacity:.8;margin:4px 0 6px"></div>
   <div id="libList"></div>
   <div id="libNote"></div>
 </div></div>
@@ -130,7 +133,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
   function $(id) { return document.getElementById(id); }
 
   // ---------- Cài đặt ----------
-  var DEF = { fcw: 1, hw: 1, go: 1, ldw: 1, ldwMin: 50, voice: 1, beep: 1, draw: 1, fNorm: 0.69, cx: 0.5, hor2: 0, hood: 0, big: 0, sign: 1, tl: 1, ped: 1, acal: 1, eco: 1, crop: 1, size: 0 };
+  var DEF = { up: 1, upWifi: 1, fcw: 1, hw: 1, go: 1, ldw: 1, ldwMin: 50, voice: 1, beep: 1, draw: 1, fNorm: 0.69, cx: 0.5, hor2: 0, hood: 0, big: 0, sign: 1, tl: 1, ped: 1, acal: 1, eco: 1, crop: 1, size: 0 };
   function HOR() { return cfg.hor2 || S.ah || (vh() > vw() ? 0.36 : 0.45); }
   function HOOD() { var h = cfg.hood || (vh() > vw() ? 0.52 : 0.88); return Math.max(h, HOR() + 0.1); }
   var cfg = Object.assign({}, DEF);
@@ -1166,8 +1169,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
     var blob = new Blob(r.chunks, { type: r.type.split(';')[0] });
     if (!blob.size) { toast('Không có hình để lưu', 3000); return; }
     var ext = /mp4/.test(r.type) ? 'mp4' : 'webm', t = r.t0;
-    var o = { id: 'v' + t, t: t, kind: r.kind, name: 'GOFA ' + (r.kind === 'cam' ? 'camera' : 'man hinh') + ' ' + stamp(t).replace(':', 'h') + '.' + ext, dur: Math.round((Date.now() - t) * 0.001), size: blob.size, type: blob.type, note: '', log: r.log, blob: blob };
-    vPut(o).then(function () { speak('Đã lưu video'); toast('💾 Đã lưu video ' + Math.floor(o.dur / 60) + ':' + two(o.dur % 60) + ' (' + mb(blob.size) + ') – bấm 🎞 để xem / gửi', 4500); if ($('lib').classList.contains('show')) libRender(); })
+    var o = { id: 'v' + t, t: t, kind: r.kind, name: 'Hoa Tieu ' + (r.kind === 'cam' ? 'camera' : 'man hinh') + ' ' + stamp(t).replace(':', 'h') + '.' + ext, dur: Math.round((Date.now() - t) * 0.001), size: blob.size, type: blob.type, note: '', log: r.log, blob: blob };
+    vPut(o).then(function () { setTimeout(upTick, 1500); speak('Đã lưu video'); toast('💾 Đã lưu video ' + Math.floor(o.dur / 60) + ':' + two(o.dur % 60) + ' (' + mb(blob.size) + ') – bấm 🎞 để xem / gửi', 4500); if ($('lib').classList.contains('show')) libRender(); })
       .catch(function () { toast('Không lưu được (bộ nhớ đầy?)', 4000); });
   }
   async function recCamStart() {
@@ -1199,8 +1202,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
       el.innerHTML = '<div style="font-size:12px;opacity:.7">' + L.length + ' video · ' + mb(tot) + '</div>' + L.map(function (x) {
         var k = x.kind === 'cam' ? '🎥 Camera' : x.kind === 'screen' ? '🖥 Màn hình' : '📱 Từ máy';
         var al = (x.log || []).filter(function (g) { return g.al; }).length;
-        return '<div class="vit" data-id="' + x.id + '"><b>' + k + ' · ' + stamp(x.t) + '</b><small>' + (x.dur ? Math.floor(x.dur / 60) + ':' + two(x.dur % 60) + ' · ' : '') + mb(x.size || 0) + (x.log && x.log.length ? ' · có nhật ký GPS' + (al ? ', ' + al + ' lần cảnh báo' : '') : '') + (x.note ? '<br>📝 ' + x.note.replace(/</g, '&lt;') : '') + '</small>' +
-          '<div class="lbtns"><button class="btn" data-a="play">▶ Xem</button><button class="btn" data-a="share">📤 Gửi</button><button class="btn g" data-a="dl">⬇ Tải về</button><button class="btn g" data-a="note">📝 Ghi chú</button><button class="btn g" data-a="del">🗑</button></div></div>';
+        return '<div class="vit" data-id="' + x.id + '"><b>' + k + ' · ' + stamp(x.t) + '</b><small>' + (x.dur ? Math.floor(x.dur / 60) + ':' + two(x.dur % 60) + ' · ' : '') + mb(x.size || 0) + (x.log && x.log.length ? ' · có nhật ký GPS' + (al ? ', ' + al + ' lần cảnh báo' : '') : '') + (x.note ? '<br>📝 ' + x.note.replace(/</g, '&lt;') : '') + '<br>' + upTxt(x) + '</small>' +
+          '<div class="lbtns"><button class="btn" data-a="play">▶ Xem</button><button class="btn" data-a="share">📤 Gửi</button><button class="btn g" data-a="dl">⬇ Tải về</button><button class="btn g" data-a="note">📝 Ghi chú</button><button class="btn g" data-a="up">☁ Gửi Drive</button><button class="btn g" data-a="del">🗑</button></div></div>';
       }).join('');
     }).catch(function () { el.innerHTML = '<div>Không đọc được bộ nhớ video.</div>'; });
   }
@@ -1227,7 +1230,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
         var v = document.createElement('video'); v.controls = true; v.playsInline = true; v.src = URL.createObjectURL(x.blob); box.appendChild(v); v.play().catch(function () {});
       } else if (a === 'share') {
         var files = [f], lf = logFile(x); if (lf) files.push(lf);
-        var data = { files: files, title: x.name, text: 'Video lỗi app GOFA ' + stamp(x.t) + (x.note ? ' – ' + x.note : '') };
+        var data = { files: files, title: x.name, text: 'Video lỗi app Hoa Tiêu ' + stamp(x.t) + (x.note ? ' – ' + x.note : '') };
         if (navigator.canShare && navigator.canShare({ files: files })) navigator.share(data).catch(function () {});
         else if (navigator.canShare && navigator.canShare({ files: [f] })) navigator.share({ files: [f], title: x.name }).catch(function () {});
         else { dl(f); toast('Máy không hỗ trợ gửi thẳng – đã tải video về máy', 3500); }
@@ -1237,6 +1240,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
         if (cur) { x.note = cur.value.trim(); vPut(x).then(libRender); return; }
         var ta = document.createElement('textarea'); ta.className = 'vnote'; ta.value = x.note || ''; ta.placeholder = 'Lỗi gì? (vd: báo nhầm xe phía trước lúc 0:35)'; ta.style.cssText = 'width:100%;box-sizing:border-box;margin-top:6px;border-radius:8px;padding:6px;font-size:14px';
         box.appendChild(ta); ta.focus(); b.textContent = '💾 Lưu ghi chú';
+      } else if (a === 'up') { upQueue(id); toast('☁ Đang gửi lên Drive…', 2500);
       } else if (a === 'del') {
         if (b.dataset.sure && Date.now() - +b.dataset.sure < 5000) { vDel(id).then(libRender); }
         else { b.dataset.sure = Date.now(); b.textContent = 'Bấm lại để xoá'; }
@@ -1247,7 +1251,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
     $('recScr').style.display = navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia ? '' : 'none';
     $('libNote').innerHTML = (navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia ? '' : '📱 Điện thoại không cho trang web quay toàn màn hình: anh dùng nút <b>Quay màn hình</b> của máy, quay xong bấm <b>➕ Thêm video từ máy</b> để lưu vào đây.<br>') +
       '🎥 <b>Quay camera + cảnh báo</b>: quay hình camera kèm tốc độ, khoảng cách xe trước, biển báo, cảnh báo, và lưu nhật ký GPS. Bấm 📤 Gửi để gửi qua Zalo / Drive.';
-    $('lib').classList.add('show'); libRender();
+    $('upOn').checked = !!cfg.up; $('upWifi').checked = !!cfg.upWifi;
+    $('lib').classList.add('show'); libRender(); upTick();
   }
   $('libClose').onclick = function () { $('lib').classList.remove('show'); var vs = document.querySelectorAll('#libList video'); for (var i = 0; i < vs.length; i++) { try { vs[i].pause(); URL.revokeObjectURL(vs[i].src); } catch (e) {} } };
   $('lib').addEventListener('click', function (e) { if (e.target === $('lib')) $('libClose').onclick(); });
@@ -1264,9 +1269,135 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
         var t = f.lastModified || Date.now();
         return vPut({ id: 'f' + t + '_' + i + '_' + f.size, t: t, kind: 'import', name: f.name, dur: 0, size: f.size, type: f.type || 'video/mp4', note: '', log: null, blob: f }).then(function () { n++; });
       });
-    }, Promise.resolve()).then(function () { toast('💾 Đã lưu ' + n + ' video vào app', 2500); libRender(); })
+    }, Promise.resolve()).then(function () { toast('💾 Đã lưu ' + n + ' video vào app', 2500); libRender(); setTimeout(upTick, 1500); })
       .catch(function () { toast('Lưu được ' + n + '/' + fs.length + ' video (bộ nhớ đầy?)', 4000); libRender(); });
   };
+
+  // ---------- ☁ Tự gửi video lỗi lên Google Drive (qua máy chủ GOFA, Claude đọc ở thư mục "GOFA – Video lỗi") ----------
+  var BR = { n: 0, cb: {} };
+  window.addEventListener('message', function (e) {
+    var d = e.data;
+    if (!d || typeof d !== 'object' || !('gofaVidRes' in d)) return;
+    if (!/(\.googleusercontent\.com|script\.google\.com)$/.test(String(e.origin).replace(/:\d+$/, ''))) return;
+    var f = BR.cb[d.gofaVidRes]; if (!f) return; delete BR.cb[d.gofaVidRes]; f(d);
+  });
+  function gofaCall(kind, o, ms) {
+    return new Promise(function (ok, no) {
+      var id = 'r' + (++BR.n) + '_' + Date.now();
+      var t = setTimeout(function () { delete BR.cb[id]; no(new Error('GOFA không trả lời (chưa mở app?)')); }, ms || 90000);
+      BR.cb[id] = function (d) { clearTimeout(t); if (d.ok) ok(d.data); else no(new Error(d.err || 'lỗi')); };
+      postAll($('gofa').contentWindow, { gofaVid: kind, id: id, o: o }, 3);
+    });
+  }
+  function wifiOk() { var c = navigator.connection; if (!c || !c.type) return true; return c.type === 'wifi' || c.type === 'ethernet'; }
+  var UPS = { busy: false, cur: null, pct: 0, err: {}, force: {} };
+  function upTxt(x) {
+    if (UPS.cur === x.id) return '☁ Đang gửi' + (UPS.pct ? ' ' + UPS.pct + '%' : '…');
+    if (x.upV) return '☁ Đã lên Drive';
+    if (UPS.err[x.id]) return '⚠ ' + UPS.err[x.id];
+    if (x.upS) return '☁ Ảnh tóm tắt đã lên · video ' + (cfg.upWifi && !wifiOk() ? 'chờ wifi' : 'chờ gửi');
+    return cfg.up ? '☁ Chờ gửi' : '☁ Chưa gửi (tự gửi đang tắt)';
+  }
+  function b64of(blob) { return new Promise(function (ok, no) { var r = new FileReader(); r.onload = function () { ok(String(r.result).split(',')[1] || ''); }; r.onerror = no; r.readAsDataURL(blob); }); }
+  // Ảnh tóm tắt: 1 khung hình mỗi ~3 giây, ghép lưới 12 ô/ảnh (Claude đọc ảnh này thay vì tải cả video)
+  function makeSheets(blob, durHint) {
+    return new Promise(function (ok) {
+      var v = document.createElement('video'), url = URL.createObjectURL(blob), out = [], done = false;
+      v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = url;
+      function fin() { if (done) return; done = true; URL.revokeObjectURL(url); ok(out); }
+      setTimeout(fin, 120000);
+      function seek(t) { return new Promise(function (r) { var k = setTimeout(r, 4000); v.onseeked = function () { clearTimeout(k); r(); }; try { v.currentTime = t; } catch (e) { clearTimeout(k); r(); } }); }
+      v.onerror = fin;
+      v.onloadedmetadata = async function () {
+        try {
+          var dur = v.duration;
+          if (!isFinite(dur) || !dur) { await seek(1e7); dur = isFinite(v.duration) && v.duration ? v.duration : (durHint || 30); }
+          var n = Math.max(4, Math.min(48, Math.ceil(dur / 3))), step = dur / n;
+          var W = v.videoWidth || 720, H = v.videoHeight || 1280, port = H > W;
+          var cols = port ? 6 : 4, cw = port ? 240 : 360, ch = Math.round(cw * H / W), per = cols * 2;
+          for (var s0 = 0; s0 < n; s0 += per) {
+            var cnt = Math.min(per, n - s0), rows = Math.ceil(cnt / cols);
+            var c = document.createElement('canvas'); c.width = cols * cw; c.height = rows * ch;
+            var x = c.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, c.width, c.height);
+            for (var i = 0; i < cnt; i++) {
+              var t = Math.min(dur - 0.05, (s0 + i) * step + step * 0.5);
+              await seek(t);
+              var cx = (i % cols) * cw, cy = Math.floor(i / cols) * ch;
+              try { x.drawImage(v, cx, cy, cw, ch); } catch (e) {}
+              x.fillStyle = 'rgba(0,0,0,.7)'; x.fillRect(cx, cy, 64, 24);
+              x.fillStyle = '#ffeb3b'; x.font = '700 16px system-ui,Arial'; x.fillText(Math.floor(t / 60) + ':' + two(Math.floor(t % 60)), cx + 6, cy + 18);
+              x.strokeStyle = '#fff'; x.lineWidth = 2; x.strokeRect(cx, cy, cw, ch);
+            }
+            var b = await new Promise(function (r) { c.toBlob(r, 'image/jpeg', 0.72); });
+            if (b) out.push(await b64of(b));
+          }
+        } catch (e) {}
+        fin();
+      };
+    });
+  }
+  function noteTxt(x) {
+    return 'Video lỗi: ' + x.name + '\nLoại: ' + (x.kind === 'cam' ? 'camera + cảnh báo' : x.kind === 'screen' ? 'quay màn hình' : 'video từ máy') +
+      '\nLúc: ' + new Date(x.t).toLocaleString('vi-VN') + (x.dur ? '\nDài: ' + Math.floor(x.dur / 60) + ':' + two(x.dur % 60) : '') + '\nCỡ: ' + mb(x.size || 0) +
+      '\nGhi chú của anh: ' + (x.note || '(không có)') + '\nMáy: ' + navigator.userAgent + '\n';
+  }
+  function putVideo(url, blob, id) {
+    return new Promise(function (ok, no) {
+      var r = new XMLHttpRequest(); r.open('PUT', url);
+      r.upload.onprogress = function (e) { if (e.lengthComputable) { UPS.pct = Math.round(e.loaded * 100 / e.total); if ($('lib').classList.contains('show')) upRow(id); } };
+      r.onload = function () { if (r.status === 200 || r.status === 201) ok(); else no(new Error('Drive ' + r.status)); };
+      r.onerror = function () { no(new Error('mất mạng khi gửi')); };
+      r.send(blob);
+    });
+  }
+  function upRow(id) { var el = document.querySelector('.vit[data-id="' + id + '"] small'); if (!el) return; vGet(id).then(function (x) { if (!x) return; var h = el.innerHTML, k = h.lastIndexOf('<br>'); el.innerHTML = (k >= 0 ? h.slice(0, k + 4) : h + '<br>') + upTxt(x); }); }
+  async function upOne(x) {
+    var dir = x.name.replace(/\.\w+$/, '');
+    UPS.cur = x.id; UPS.pct = 0; delete UPS.err[x.id]; if ($('lib').classList.contains('show')) upRow(x.id);
+    try {
+      if (!x.upS) {
+        var sh = await makeSheets(x.blob, x.dur);
+        for (var i = 0; i < sh.length; i++) await gofaCall('file', { dir: dir, name: dir + ' - tom tat ' + (i + 1) + '.jpg', type: 'image/jpeg', b64: sh[i] });
+        var lf = logFile(x);
+        if (lf) await gofaCall('file', { dir: dir, name: lf.name, type: 'text/csv', text: await lf.text() });
+        await gofaCall('file', { dir: dir, name: dir + ' - ghi chu.txt', type: 'text/plain', text: noteTxt(x) });
+        x.upS = Date.now(); await vPut(x);
+      }
+      if (!x.upV && (!cfg.upWifi || wifiOk() || UPS.force[x.id])) {
+        var r = await gofaCall('start', { dir: dir, name: x.name, type: x.type || 'video/mp4', size: x.size, note: x.note || '', origin: location.origin });
+        await putVideo(r.url, x.blob, x.id);
+        x.upV = Date.now(); await vPut(x);
+        toast('☁ Đã gửi video lỗi lên Drive', 2500);
+      }
+    } catch (e) {
+      var m = String(e && e.message || e);
+      UPS.err[x.id] = m.indexOf('NOKEY') >= 0 ? 'Chưa có mã riêng: mở mục Khách nuôi tôm, nhập mã 1 lần' : m.indexOf('BADKEY') >= 0 ? 'Mã riêng sai' : m.slice(0, 80);
+    }
+    UPS.cur = null; UPS.pct = 0; if ($('lib').classList.contains('show')) upRow(x.id);
+  }
+  async function upTick() {
+    if (UPS.busy || R) return;
+    UPS.busy = true;
+    try {
+      var L = await vAll();
+      L.sort(function (a, b) { return a.t - b.t; });
+      for (var i = 0; i < L.length; i++) {
+        var x = L[i], want = UPS.force[x.id] || cfg.up;
+        if (!want || (x.upS && x.upV)) continue;
+        if (x.upS && cfg.upWifi && !wifiOk() && !UPS.force[x.id]) continue;
+        if (UPS.err[x.id] && !UPS.force[x.id]) continue;
+        await upOne(x); delete UPS.force[x.id];
+      }
+    } catch (e) {}
+    UPS.busy = false;
+    var inf = $('upInfo'); if (inf) inf.textContent = 'Mạng: ' + (wifiOk() ? 'wifi' : '4G/5G') + ' · Drive: thư mục GOFA – Video lỗi';
+  }
+  function upQueue(id) { UPS.force[id] = 1; delete UPS.err[id]; upTick(); }
+  setInterval(upTick, 60000);
+  setTimeout(upTick, 15000);
+  try { if (navigator.connection) navigator.connection.addEventListener('change', function () { setTimeout(upTick, 3000); }); } catch (e) {}
+  $('upOn').onchange = function () { cfg.up = this.checked ? 1 : 0; save(); if (cfg.up) upTick(); libRender(); };
+  $('upWifi').onchange = function () { cfg.upWifi = this.checked ? 1 : 0; save(); upTick(); libRender(); };
   draggable($('recBtn'), 'rec2', function () { audioInit(); if (R) recStop(); else libOpen(); });
 
   // ---------- Bật/tắt từ Cài đặt của GOFA ----------
