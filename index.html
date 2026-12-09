@@ -139,7 +139,9 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
 <script>
 (function () {
   'use strict';
-  var GOFA = 'https://script.google.com/macros/s/AKfycbxgFbJxsS8P_bsCZsQFeVnYHGMqX0-flXtrvYXIpsY1McyRupPt9_cLAz0EvbHPaYwrcw/exec';
+  // Bản đồ GOFA chạy trên GitHub (app.html, tự đồng bộ từ Apps Script) cho mở nhanh; ?old=1 để dùng lại bản Apps Script
+  var GOFA_OLD = 'https://script.google.com/macros/s/AKfycbxgFbJxsS8P_bsCZsQFeVnYHGMqX0-flXtrvYXIpsY1McyRupPt9_cLAz0EvbHPaYwrcw/exec';
+  var GOFA = /[?&]old=1/.test(location.search) ? GOFA_OLD : 'app.html';
   var TFJS = 'https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js';
   var COCO = 'https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js';
   var Q = new URLSearchParams(location.search);
@@ -1591,7 +1593,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
         var v = p.coords.speed; $('spV').textContent = v != null && v >= 0 ? Math.round(v * 3.6) : '0';
       }, function () {}, { enableHighAccuracy: true, maximumAge: 1000 });
     } catch (e) {}
-    $('gofa').addEventListener('load', function () { $('spMsg').textContent = 'Sắp xong…'; setTimeout(hide, 1800); });
+    $('gofa').addEventListener('load', function () { $('spMsg').textContent = 'Sắp xong…'; setTimeout(hide, /app\.html/.test($('gofa').src) ? 300 : 1800); });
     setTimeout(function () { $('spGo').style.display = ''; }, 6000);
     setTimeout(hide, 20000);
     $('spGo').onclick = hide;
