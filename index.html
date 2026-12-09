@@ -46,6 +46,19 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
 .btn{background:#2ec4b6;color:#062a26;border:0;border-radius:10px;padding:8px 12px;font-weight:700;font-size:14px}
 .btn.g{background:#2b3f46;color:#fff}
 #info{font-size:12px;opacity:.7;margin-top:10px;line-height:1.4}
+#recBtn{position:fixed;z-index:30;left:60px;top:calc(33vh - 52px);width:46px;height:46px;box-sizing:border-box;border-radius:23px;border:2px solid #e63946;background:rgba(11,29,38,.88);color:#fff;font:700 19px system-ui,Roboto,Arial;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,.45);touch-action:none;user-select:none;cursor:pointer}
+#recBtn.rec{background:#e63946;font-size:13px;animation:recp 1s infinite alternate}
+@keyframes recp{to{box-shadow:0 0 0 6px rgba(230,57,70,.35)}}
+#lib{position:fixed;z-index:50;inset:0;background:rgba(0,0,0,.5);display:none;align-items:flex-end;justify-content:center}
+#lib.show{display:flex}
+#libIn{background:#10262f;color:#e8f6f4;width:min(100%,520px);max-height:88vh;overflow:auto;border-radius:16px 16px 0 0;padding:12px 14px 18px;box-sizing:border-box;font-size:15px}
+#libIn h3{margin:4px 0 8px;font-size:17px;display:flex;justify-content:space-between;align-items:center}
+.lbtns{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}
+.vit{border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:8px;margin:8px 0}
+.vit b{font-size:14px}.vit small{display:block;opacity:.7;font-size:12px;margin:2px 0 6px}
+.vit video{width:100%;max-height:50vh;border-radius:8px;background:#000;margin-top:6px}
+.vit .lbtns{margin:0}.vit .btn{padding:6px 10px;font-size:13px}
+#libNote{font-size:12px;opacity:.75;line-height:1.45;margin-top:6px}
 </style>
 </head>
 <body>
@@ -58,6 +71,18 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
     <div id="tools"><button id="tBig" title="Phóng to/thu nhỏ">⤢</button><button id="tSet" title="Cài đặt">⚙</button><button id="tOff" title="Tắt camera">✕</button></div>
     <div id="hud"><div id="dist">—</div><div id="sub"></div></div>
 </div>
+<div id="recBtn" title="Video lỗi: quay và lưu">🎞</div>
+<div id="lib"><div id="libIn">
+  <h3>🎞 Video lỗi đã lưu <button class="btn g" id="libClose">Đóng</button></h3>
+  <div class="lbtns">
+    <button class="btn" id="recCam">🎥 Quay camera + cảnh báo</button>
+    <button class="btn" id="recScr" style="display:none">🖥 Quay toàn màn hình</button>
+    <button class="btn g" id="libAdd">➕ Thêm video từ máy</button>
+    <input type="file" id="libFile" accept="video/*" multiple style="display:none">
+  </div>
+  <div id="libList"></div>
+  <div id="libNote"></div>
+</div></div>
 <div id="toast"></div>
 <div id="set"><div id="setIn">
   <h3>📷 Camera cảnh báo <button class="btn g" id="setClose">Đóng</button></h3>
@@ -185,6 +210,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
     var now = Date.now();
     if (lastA[key] && now - lastA[key] < cool) return;
     lastA[key] = now;
+    S.lastAl = { t: now, txt: text };
     if (cfg.beep) beep(kind);
     if (cfg.voice) setTimeout(function () { speak(text, kind === 'danger'); }, cfg.beep ? (kind === 'danger' ? 450 : 300) : 0);
     flash(kind);
@@ -304,6 +330,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
     }
   }
   function camStop() {
+    if (R && R.kind === 'cam') recStop();
     S.on = false;
     if (S.stream) { S.stream.getTracks().forEach(function (t) { t.stop(); }); S.stream = null; }
     if (S.el && S.el.parentNode) S.el.parentNode.removeChild(S.el);
@@ -325,6 +352,19 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
     if (!b.classList.contains('show')) return;
     var maxB = innerHeight * 0.62;
     if (b.offsetTop + b.offsetHeight > maxB) b.style.top = Math.max(60, maxB - b.offsetHeight) + 'px';
+    avoidCar();
+  }
+  // Xe trên bản đồ GOFA nằm giữa ngang, khoảng 50–80% chiều cao: khung camera không được che chỗ đó
+  function avoidCar() {
+    var b = $('camBox');
+    if (!b.classList.contains('show')) return;
+    var cx = innerWidth / 2, l = b.offsetLeft, r = l + b.offsetWidth, t = b.offsetTop, bt = t + b.offsetHeight;
+    var zT = innerHeight * 0.45, zB = innerHeight * 0.85;
+    if (l > cx + 30 || r < cx - 30 || bt < zT || t > zB) return;
+    var up = zT - b.offsetHeight, room = cx - 34 - 8;
+    if (up >= 60) b.style.top = up + 'px';
+    else if (b.offsetWidth <= room) b.style.left = '8px';
+    else b.style.top = Math.max(60, up) + 'px';
   }
   async function wakeOn() {
     try { if (navigator.wakeLock && !S.wake) { S.wake = await navigator.wakeLock.request('screen'); S.wake.addEventListener('release', function () { S.wake = null; }); } } catch (e) {}
@@ -407,7 +447,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
       if (xr - xl > 0.05) return bx > xl - mg && bx < xr + mg;
     }
     var f = Math.min(1, (by - HOR()) / (HOOD() - HOR()));
-    var half = 0.03 + 0.2 * f;
+    var half = 0.025 + 0.15 * f;
     return Math.abs(bx - cfg.cx) < half;
   }
   function onDets(r, now) {
@@ -482,12 +522,15 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
     var v = speed(), L = S.lead, lvl = 0;
     if (L) {
       var d = L.dS || L.d, cl = S.closing;
+      // xe phía trước cùng chiều không thể lại gần nhanh hơn tốc độ của mình (+2 m/s): số đo khoảng cách nhảy thì bỏ
+      if (v != null) cl = Math.min(cl, v + 2);
+      if (S.hist.length < 5) cl = Math.min(cl, 1);
       var hw = v != null && v > 1 ? d / v : 99;
       var ttc = cl > 0.5 ? d / cl : 99;
       lvl = 1;
       var lawD = lawDist(v);
       if (lawD ? d < lawD * 1.15 : hw < cfg.hw * 1.6) lvl = 2;
-      var danger = cfg.fcw && cl > 1.5 && ttc < 2.3 && d < 45 && (v == null ? cl > 3 : v > 4);
+      var danger = cfg.fcw && cl > 1.5 && ttc < 2.3 && d < Math.min(45, 8 + (v || 0) * 2.2) && (v == null ? cl > 3 : v > 4);
       if (danger) lvl = 3;
       if (danger) alarm('fcw', 'Coi chừng xe phía trước!', 3500, 'danger');
       else if (cfg.fcw && v != null && v >= 8.3 && (lawD ? d < lawD : hw < cfg.hw)) {
@@ -722,7 +765,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
     el.addEventListener('pointerup', function (e) {
       if (!st) return;
       var mv = st.mv; st = null;
-      if (mv) { pos[key] = [el.offsetLeft, el.offsetTop]; savePos(); }
+      if (mv) { if (key === 'box2') avoidCar(); pos[key] = [el.offsetLeft, el.offsetTop]; savePos(); }
       else if (onTap) onTap(e);
     });
     el.addEventListener('pointercancel', function () { st = null; });
@@ -1017,10 +1060,206 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
     calStep(now, v);
   }
 
+  // ---------- 🎞 Video lỗi: quay + lưu trong app (IndexedDB) ----------
+  var VDB = null;
+  function vdb() {
+    if (!VDB) VDB = new Promise(function (ok, no) {
+      try {
+        var r = indexedDB.open('gofacam_vids', 1);
+        r.onupgradeneeded = function () { var d = r.result; if (!d.objectStoreNames.contains('v')) d.createObjectStore('v', { keyPath: 'id' }); };
+        r.onsuccess = function () { ok(r.result); };
+        r.onerror = function () { no(r.error); };
+      } catch (e) { no(e); }
+    });
+    return VDB;
+  }
+  function vtx(mode, fn) {
+    return vdb().then(function (d) {
+      return new Promise(function (ok, no) {
+        var tx = d.transaction('v', mode), st = tx.objectStore('v'), res = fn(st);
+        tx.oncomplete = function () { ok(res && res.result !== undefined ? res.result : res); };
+        tx.onerror = function () { no(tx.error); };
+      });
+    });
+  }
+  function vPut(o) { return vtx('readwrite', function (s) { s.put(o); }); }
+  function vDel(id) { return vtx('readwrite', function (s) { s.delete(id); }); }
+  function vAll() { return vtx('readonly', function (s) { return s.getAll(); }); }
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
+  function two(n) { return (n < 10 ? '0' : '') + n; }
+  function stamp(t) { var d = new Date(t); return two(d.getDate()) + '-' + two(d.getMonth() + 1) + ' ' + two(d.getHours()) + 'h' + two(d.getMinutes()); }
+  function mb(n) { return (n / 1048576).toFixed(1) + ' MB'; }
+  function pickMime() {
+    var L = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+    for (var i = 0; i < L.length; i++) { try { if (window.MediaRecorder && MediaRecorder.isTypeSupported(L[i])) return L[i]; } catch (e) {} }
+    return '';
+  }
+  var R = null;
+  var rc = document.createElement('canvas'), rx = rc.getContext('2d');
+  function recDraw() {
+    if (!R || R.kind !== 'cam') return;
+    var W = vw(), H = vh();
+    if (!S.el || !W) return;
+    var cw = 720, ch = Math.round(cw * H / W) + 60;
+    if (rc.width !== cw || rc.height !== ch) { rc.width = cw; rc.height = ch; }
+    var vh2 = ch - 60;
+    rx.fillStyle = '#000'; rx.fillRect(0, 0, cw, ch);
+    try { rx.drawImage(S.el, 0, 60, cw, vh2); rx.drawImage($('ov'), 0, 60, cw, vh2); } catch (e) {}
+    var v = speed(), L = S.lead, now = Date.now();
+    rx.fillStyle = '#0b1d26'; rx.fillRect(0, 0, cw, 60);
+    rx.fillStyle = '#fff'; rx.font = '700 26px system-ui,Arial';
+    var d = new Date(now);
+    var line = two(d.getHours()) + ':' + two(d.getMinutes()) + ':' + two(d.getSeconds()) + '   ' + (v != null ? Math.round(v * 3.6) + ' km/h' : 'chờ GPS') +
+      (L ? '   xe trước ' + Math.round(L.dS || L.d) + ' m (' + NAME[L.cls] + ')' : '') + (S.signV && now - S.signT < 60000 ? '   biển ' + S.signV : '');
+    rx.fillText(line, 12, 38);
+    if (S.lastAl && now - S.lastAl.t < 3000) {
+      rx.fillStyle = 'rgba(230,57,70,.92)'; rx.fillRect(0, ch - 52, cw, 52);
+      rx.fillStyle = '#fff'; rx.font = '800 28px system-ui,Arial'; rx.fillText('⚠ ' + S.lastAl.txt, 14, ch - 16);
+    }
+  }
+  function recLog() {
+    if (!R) return;
+    var v = speed(), p = S.lastPos, L = S.lead;
+    R.log.push({ t: Date.now(), lat: p ? +p.lat.toFixed(6) : null, lon: p ? +p.lon.toFixed(6) : null, kmh: v != null ? Math.round(v * 3.6) : null, lead: L ? Math.round(L.dS || L.d) : null, cls: L ? L.cls : null, sign: S.signV || null, al: S.lastAl && Date.now() - S.lastAl.t < 1100 ? S.lastAl.txt : null });
+    var s = Math.round((Date.now() - R.t0) * 0.001);
+    $('recBtn').textContent = '■ ' + Math.floor(s / 60) + ':' + two(s % 60);
+    if (s >= R.max) recStop();
+  }
+  function recBegin(stream, kind) {
+    var mime = pickMime(), mr;
+    try { mr = mime ? new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 2500000 }) : new MediaRecorder(stream); }
+    catch (e) { toast('Máy này không quay được video trong trình duyệt', 4000); return; }
+    R = { mr: mr, kind: kind, chunks: [], log: [], t0: Date.now(), max: kind === 'cam' ? 300 : 600, stream: stream, type: mr.mimeType || mime || 'video/webm' };
+    mr.ondataavailable = function (e) { if (e.data && e.data.size) R.chunks.push(e.data); };
+    mr.onstop = recSave;
+    mr.start(1000);
+    R.iv = setInterval(recDraw, 66); R.lg = setInterval(recLog, 1000);
+    if (kind === 'screen') stream.getVideoTracks()[0].addEventListener('ended', function () { recStop(); });
+    $('recBtn').classList.add('rec'); $('lib').classList.remove('show');
+    gpsStart(); wakeOn();
+    toast(kind === 'cam' ? '🎥 Đang quay – bấm ■ để dừng (tối đa 5 phút)' : '🖥 Đang quay màn hình – bấm ■ để dừng', 3000);
+  }
+  function recStop() {
+    if (!R || R.stopping) return;
+    R.stopping = true;
+    clearInterval(R.iv); clearInterval(R.lg);
+    try { R.mr.stop(); } catch (e) { recSave(); }
+  }
+  function recSave() {
+    var r = R; R = null;
+    $('recBtn').classList.remove('rec'); $('recBtn').textContent = '🎞';
+    if (!r) return;
+    if (r.kind === 'screen' && r.stream) r.stream.getTracks().forEach(function (t) { t.stop(); });
+    if (r.kind === 'cam' && r.stream) r.stream.getTracks().forEach(function (t) { t.stop(); });
+    var blob = new Blob(r.chunks, { type: r.type.split(';')[0] });
+    if (!blob.size) { toast('Không có hình để lưu', 3000); return; }
+    var ext = /mp4/.test(r.type) ? 'mp4' : 'webm', t = r.t0;
+    var o = { id: 'v' + t, t: t, kind: r.kind, name: 'GOFA ' + (r.kind === 'cam' ? 'camera' : 'man hinh') + ' ' + stamp(t).replace(':', 'h') + '.' + ext, dur: Math.round((Date.now() - t) * 0.001), size: blob.size, type: blob.type, note: '', log: r.log, blob: blob };
+    vPut(o).then(function () { toast('💾 Đã lưu video (' + mb(blob.size) + ') – bấm 🎞 để xem / gửi', 3500); if ($('lib').classList.contains('show')) libRender(); })
+      .catch(function () { toast('Không lưu được (bộ nhớ đầy?)', 4000); });
+  }
+  async function recCamStart() {
+    if (R) return;
+    if (!S.on) { await camStart(); }
+    var n = 0;
+    while (S.on && !ready() && n++ < 40) await new Promise(function (r) { setTimeout(r, 150); });
+    if (!S.on || !ready()) { toast('Chưa mở được camera', 3000); return; }
+    recDraw();
+    var st = rc.captureStream ? rc.captureStream(15) : null;
+    if (!st) { toast('Máy này không quay được', 3000); return; }
+    recBegin(st, 'cam');
+    R.stream = null;
+  }
+  async function recScrStart() {
+    if (R) return;
+    try {
+      var st = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 15 }, audio: false });
+      recBegin(st, 'screen');
+    } catch (e) { toast('Đã huỷ quay màn hình', 2500); }
+  }
+  function libRender() {
+    var el = $('libList');
+    el.innerHTML = '<small>Đang đọc…</small>';
+    vAll().then(function (L) {
+      L.sort(function (a, b) { return b.t - a.t; });
+      var tot = 0; L.forEach(function (x) { tot += x.size || 0; });
+      if (!L.length) { el.innerHTML = '<div style="opacity:.7;padding:8px 0">Chưa có video nào.</div>'; return; }
+      el.innerHTML = '<div style="font-size:12px;opacity:.7">' + L.length + ' video · ' + mb(tot) + '</div>' + L.map(function (x) {
+        var k = x.kind === 'cam' ? '🎥 Camera' : x.kind === 'screen' ? '🖥 Màn hình' : '📱 Từ máy';
+        var al = (x.log || []).filter(function (g) { return g.al; }).length;
+        return '<div class="vit" data-id="' + x.id + '"><b>' + k + ' · ' + stamp(x.t) + '</b><small>' + (x.dur ? Math.floor(x.dur / 60) + ':' + two(x.dur % 60) + ' · ' : '') + mb(x.size || 0) + (x.log && x.log.length ? ' · có nhật ký GPS' + (al ? ', ' + al + ' lần cảnh báo' : '') : '') + (x.note ? '<br>📝 ' + x.note.replace(/</g, '&lt;') : '') + '</small>' +
+          '<div class="lbtns"><button class="btn" data-a="play">▶ Xem</button><button class="btn" data-a="share">📤 Gửi</button><button class="btn g" data-a="dl">⬇ Tải về</button><button class="btn g" data-a="note">📝 Ghi chú</button><button class="btn g" data-a="del">🗑</button></div></div>';
+      }).join('');
+    }).catch(function () { el.innerHTML = '<div>Không đọc được bộ nhớ video.</div>'; });
+  }
+  function vGet(id) { return vtx('readonly', function (s) { return s.get(id); }); }
+  function logFile(x) {
+    if (!x.log || !x.log.length) return null;
+    var head = 'gio,lat,lon,km/h,xe_truoc_m,loai,bien,canh_bao\n';
+    var rows = x.log.map(function (g) { var d = new Date(g.t); return [two(d.getHours()) + ':' + two(d.getMinutes()) + ':' + two(d.getSeconds()), g.lat, g.lon, g.kmh, g.lead, g.cls, g.sign, g.al].map(function (c) { return c == null ? '' : String(c).replace(/,/g, ' '); }).join(','); });
+    return new File([head + rows.join('\n')], x.name.replace(/\.\w+$/, '') + ' nhat ky.csv', { type: 'text/csv' });
+  }
+  function dl(file) {
+    var u = URL.createObjectURL(file), a = document.createElement('a');
+    a.href = u; a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(u); }, 60000);
+  }
+  $('libList').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-a]'); if (!b) return;
+    var box = b.closest('.vit'), id = box.getAttribute('data-id'), a = b.getAttribute('data-a');
+    vGet(id).then(function (x) {
+      if (!x) return;
+      var f = new File([x.blob], x.name, { type: x.type || 'video/mp4' });
+      if (a === 'play') {
+        var old = box.querySelector('video'); if (old) { URL.revokeObjectURL(old.src); old.remove(); return; }
+        var v = document.createElement('video'); v.controls = true; v.playsInline = true; v.src = URL.createObjectURL(x.blob); box.appendChild(v); v.play().catch(function () {});
+      } else if (a === 'share') {
+        var files = [f], lf = logFile(x); if (lf) files.push(lf);
+        var data = { files: files, title: x.name, text: 'Video lỗi app GOFA ' + stamp(x.t) + (x.note ? ' – ' + x.note : '') };
+        if (navigator.canShare && navigator.canShare({ files: files })) navigator.share(data).catch(function () {});
+        else if (navigator.canShare && navigator.canShare({ files: [f] })) navigator.share({ files: [f], title: x.name }).catch(function () {});
+        else { dl(f); toast('Máy không hỗ trợ gửi thẳng – đã tải video về máy', 3500); }
+      } else if (a === 'dl') { dl(f); var lf2 = logFile(x); if (lf2) setTimeout(function () { dl(lf2); }, 800); }
+      else if (a === 'note') {
+        var cur = box.querySelector('.vnote');
+        if (cur) { x.note = cur.value.trim(); vPut(x).then(libRender); return; }
+        var ta = document.createElement('textarea'); ta.className = 'vnote'; ta.value = x.note || ''; ta.placeholder = 'Lỗi gì? (vd: báo nhầm xe phía trước lúc 0:35)'; ta.style.cssText = 'width:100%;box-sizing:border-box;margin-top:6px;border-radius:8px;padding:6px;font-size:14px';
+        box.appendChild(ta); ta.focus(); b.textContent = '💾 Lưu ghi chú';
+      } else if (a === 'del') {
+        if (b.dataset.sure && Date.now() - +b.dataset.sure < 5000) { vDel(id).then(libRender); }
+        else { b.dataset.sure = Date.now(); b.textContent = 'Bấm lại để xoá'; }
+      }
+    });
+  });
+  function libOpen() {
+    $('recScr').style.display = navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia ? '' : 'none';
+    $('libNote').innerHTML = (navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia ? '' : '📱 Điện thoại không cho trang web quay toàn màn hình: anh dùng nút <b>Quay màn hình</b> của máy, quay xong bấm <b>➕ Thêm video từ máy</b> để lưu vào đây.<br>') +
+      '🎥 <b>Quay camera + cảnh báo</b>: quay hình camera kèm tốc độ, khoảng cách xe trước, biển báo, cảnh báo, và lưu nhật ký GPS. Bấm 📤 Gửi để gửi qua Zalo / Drive.';
+    $('lib').classList.add('show'); libRender();
+  }
+  $('libClose').onclick = function () { $('lib').classList.remove('show'); var vs = document.querySelectorAll('#libList video'); for (var i = 0; i < vs.length; i++) { try { vs[i].pause(); URL.revokeObjectURL(vs[i].src); } catch (e) {} } };
+  $('lib').addEventListener('click', function (e) { if (e.target === $('lib')) $('libClose').onclick(); });
+  $('recCam').onclick = function () { audioInit(); recCamStart(); };
+  $('recScr').onclick = function () { recScrStart(); };
+  $('libAdd').onclick = function () { $('libFile').click(); };
+  $('libFile').onchange = function () {
+    var fs = Array.prototype.slice.call(this.files || []); this.value = '';
+    if (!fs.length) return;
+    var n = 0;
+    fs.reduce(function (p, f, i) {
+      return p.then(function () {
+        var t = f.lastModified || Date.now();
+        return vPut({ id: 'f' + t + '_' + i + '_' + f.size, t: t, kind: 'import', name: f.name, dur: 0, size: f.size, type: f.type || 'video/mp4', note: '', log: null, blob: f }).then(function () { n++; });
+      });
+    }, Promise.resolve()).then(function () { toast('💾 Đã lưu ' + n + ' video vào app', 2500); libRender(); })
+      .catch(function () { toast('Lưu được ' + n + '/' + fs.length + ' video (bộ nhớ đầy?)', 4000); libRender(); });
+  };
+  draggable($('recBtn'), 'rec2', function () { audioInit(); if (R) recStop(); else libOpen(); });
+
   // ---------- Bật/tắt từ Cài đặt của GOFA ----------
   var EN = false;
   try { EN = localStorage.getItem('gofacam_en') !== '0'; } catch (e) {}
-  function applyEn() { $('camBtn').style.display = EN ? '' : 'none'; }
+  function applyEn() { $('camBtn').style.display = EN ? '' : 'none'; $('recBtn').style.display = EN ? '' : 'none'; }
   applyEn();
   window.addEventListener('message', function (e) {
     var d = e.data;
