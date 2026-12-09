@@ -47,7 +47,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
 .btn.g{background:#2b3f46;color:#fff}
 #info{font-size:12px;opacity:.7;margin-top:10px;line-height:1.4}
 #recBtn{position:fixed;z-index:30;left:60px;top:calc(33vh - 52px);width:46px;height:46px;box-sizing:border-box;border-radius:23px;border:2px solid #e63946;background:rgba(11,29,38,.88);color:#fff;font:700 19px system-ui,Roboto,Arial;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,.45);touch-action:none;user-select:none;cursor:pointer}
-#recBtn.rec{background:#e63946;font-size:13px;animation:recp 1s infinite alternate}
+#recBtn.rec{background:#e63946;font-size:11px;white-space:nowrap;animation:recp 1s infinite alternate}
 @keyframes recp{to{box-shadow:0 0 0 6px rgba(230,57,70,.35)}}
 #lib{position:fixed;z-index:50;inset:0;background:rgba(0,0,0,.5);display:none;align-items:flex-end;justify-content:center}
 #lib.show{display:flex}
@@ -59,6 +59,11 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
 .vit video{width:100%;max-height:50vh;border-radius:8px;background:#000;margin-top:6px}
 .vit .lbtns{margin:0}.vit .btn{padding:6px 10px;font-size:13px}
 #libNote{font-size:12px;opacity:.75;line-height:1.45;margin-top:6px}
+#recBar{position:fixed;z-index:45;left:50%;top:6px;transform:translateX(-50%);background:#e63946;color:#fff;border-radius:20px;padding:7px 16px;font:800 16px system-ui,Roboto,Arial;box-shadow:0 2px 10px rgba(0,0,0,.5);display:none;white-space:nowrap;cursor:pointer}
+#recBar.show{display:block}
+#recBar i{display:inline-block;width:11px;height:11px;border-radius:50%;background:#fff;margin-right:7px;animation:recb 1s infinite}
+@keyframes recb{50%{opacity:.15}}
+#camBox.rec{border-color:#e63946;box-shadow:0 0 0 3px rgba(230,57,70,.6)}
 </style>
 </head>
 <body>
@@ -72,6 +77,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
     <div id="hud"><div id="dist">—</div><div id="sub"></div></div>
 </div>
 <div id="recBtn" title="Video lỗi: quay và lưu">🎞</div>
+<div id="recBar"><i></i><span id="recTxt">ĐANG QUAY 0:00</span> · bấm để dừng</div>
 <div id="lib"><div id="libIn">
   <h3>🎞 Video lỗi đã lưu <button class="btn g" id="libClose">Đóng</button></h3>
   <div class="lbtns">
@@ -1123,6 +1129,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
     R.log.push({ t: Date.now(), lat: p ? +p.lat.toFixed(6) : null, lon: p ? +p.lon.toFixed(6) : null, kmh: v != null ? Math.round(v * 3.6) : null, lead: L ? Math.round(L.dS || L.d) : null, cls: L ? L.cls : null, sign: S.signV || null, al: S.lastAl && Date.now() - S.lastAl.t < 1100 ? S.lastAl.txt : null });
     var s = Math.round((Date.now() - R.t0) * 0.001);
     $('recBtn').textContent = '■ ' + Math.floor(s / 60) + ':' + two(s % 60);
+    $('recTxt').textContent = 'ĐANG QUAY ' + Math.floor(s / 60) + ':' + two(s % 60);
     if (s >= R.max) recStop();
   }
   function recBegin(stream, kind) {
@@ -1136,6 +1143,10 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
     R.iv = setInterval(recDraw, 66); R.lg = setInterval(recLog, 1000);
     if (kind === 'screen') stream.getVideoTracks()[0].addEventListener('ended', function () { recStop(); });
     $('recBtn').classList.add('rec'); $('lib').classList.remove('show');
+    $('recTxt').textContent = 'ĐANG QUAY 0:00'; $('recBar').classList.add('show'); $('camBox').classList.add('rec');
+    $('recBtn').textContent = '■ 0:00';
+    if (cfg.beep) beep('info');
+    speak(kind === 'cam' ? 'Bắt đầu quay video' : 'Bắt đầu quay màn hình');
     gpsStart(); wakeOn();
     toast(kind === 'cam' ? '🎥 Đang quay – bấm ■ để dừng (tối đa 5 phút)' : '🖥 Đang quay màn hình – bấm ■ để dừng', 3000);
   }
@@ -1148,6 +1159,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
   function recSave() {
     var r = R; R = null;
     $('recBtn').classList.remove('rec'); $('recBtn').textContent = '🎞';
+    $('recBar').classList.remove('show'); $('camBox').classList.remove('rec');
     if (!r) return;
     if (r.kind === 'screen' && r.stream) r.stream.getTracks().forEach(function (t) { t.stop(); });
     if (r.kind === 'cam' && r.stream) r.stream.getTracks().forEach(function (t) { t.stop(); });
@@ -1155,7 +1167,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
     if (!blob.size) { toast('Không có hình để lưu', 3000); return; }
     var ext = /mp4/.test(r.type) ? 'mp4' : 'webm', t = r.t0;
     var o = { id: 'v' + t, t: t, kind: r.kind, name: 'GOFA ' + (r.kind === 'cam' ? 'camera' : 'man hinh') + ' ' + stamp(t).replace(':', 'h') + '.' + ext, dur: Math.round((Date.now() - t) * 0.001), size: blob.size, type: blob.type, note: '', log: r.log, blob: blob };
-    vPut(o).then(function () { toast('💾 Đã lưu video (' + mb(blob.size) + ') – bấm 🎞 để xem / gửi', 3500); if ($('lib').classList.contains('show')) libRender(); })
+    vPut(o).then(function () { speak('Đã lưu video'); toast('💾 Đã lưu video ' + Math.floor(o.dur / 60) + ':' + two(o.dur % 60) + ' (' + mb(blob.size) + ') – bấm 🎞 để xem / gửi', 4500); if ($('lib').classList.contains('show')) libRender(); })
       .catch(function () { toast('Không lưu được (bộ nhớ đầy?)', 4000); });
   }
   async function recCamStart() {
@@ -1239,7 +1251,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
   }
   $('libClose').onclick = function () { $('lib').classList.remove('show'); var vs = document.querySelectorAll('#libList video'); for (var i = 0; i < vs.length; i++) { try { vs[i].pause(); URL.revokeObjectURL(vs[i].src); } catch (e) {} } };
   $('lib').addEventListener('click', function (e) { if (e.target === $('lib')) $('libClose').onclick(); });
-  $('recCam').onclick = function () { audioInit(); recCamStart(); };
+  $('recCam').onclick = function () { audioInit(); toast('Đang mở camera để quay…', 2500); recCamStart(); };
+  $('recBar').onclick = function () { recStop(); };
   $('recScr').onclick = function () { recScrStart(); };
   $('libAdd').onclick = function () { $('libFile').click(); };
   $('libFile').onchange = function () {
