@@ -8,10 +8,10 @@
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:system-ui,Roboto,Arial,sans-serif;-webkit-tap-highlight-color:transparent}
 #gofa{position:fixed;inset:0;width:100%;height:100%;border:0;display:block}
-#camBtn{position:fixed;z-index:30;left:8px;top:42%;min-width:46px;height:46px;padding:0 6px;box-sizing:border-box;border-radius:23px;border:2px solid #2ec4b6;background:rgba(11,29,38,.88);color:#fff;font:700 20px system-ui,Roboto,Arial;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,.45);touch-action:none;user-select:none;cursor:pointer}
+#camBtn{position:fixed;z-index:30;left:8px;top:calc(33vh - 52px);min-width:46px;height:46px;padding:0 6px;box-sizing:border-box;border-radius:23px;border:2px solid #2ec4b6;background:rgba(11,29,38,.88);color:#fff;font:700 20px system-ui,Roboto,Arial;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,.45);touch-action:none;user-select:none;cursor:pointer}
 #camBtn.on{background:#127a72}
 #camBtn.l1{border-color:#2ec4b6}#camBtn.l2{background:#e8891c;border-color:#e8891c}#camBtn.l3{background:#e63946;border-color:#e63946}
-#camBox{position:fixed;z-index:29;left:8px;top:calc(42% + 54px);width:172px;border-radius:12px;overflow:hidden;background:#000;box-shadow:0 3px 14px rgba(0,0,0,.55);border:2px solid #2ec4b6;touch-action:none;display:none;user-select:none}
+#camBox{position:fixed;z-index:29;left:8px;top:33vh;width:172px;border-radius:12px;overflow:hidden;background:#000;box-shadow:0 3px 14px rgba(0,0,0,.55);border:2px solid #2ec4b6;touch-action:none;display:none;user-select:none}
 #camBox.big{width:min(94vw,560px)}
 #camBox.show{display:block}
 #media{position:relative}
@@ -317,7 +317,14 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
     var b = $('camBox');
     b.classList.toggle('show', !!v);
     b.classList.remove('big');
-    b.style.width = ['172px', 'min(64vw,300px)', 'min(96vw,560px)'][cfg.size || 0];
+    b.style.width = ['172px', 'min(64vw,300px)', 'min(78vw,560px)'][cfg.size || 0];
+    if (v) setTimeout(fitBox, 50);
+  }
+  function fitBox() {
+    var b = $('camBox');
+    if (!b.classList.contains('show')) return;
+    var maxB = innerHeight * 0.62;
+    if (b.offsetTop + b.offsetHeight > maxB) b.style.top = Math.max(60, maxB - b.offsetHeight) + 'px';
   }
   async function wakeOn() {
     try { if (navigator.wakeLock && !S.wake) { S.wake = await navigator.wakeLock.request('screen'); S.wake.addEventListener('release', function () { S.wake = null; }); } } catch (e) {}
@@ -420,6 +427,16 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
       o.cut = o.by > 0.985 || o.x < 0.005 || o.x + o.w > 0.995;
       o.inC = inCorridor(o.bx, o.by);
       out.push(o);
+    }
+    for (i = out.length - 1; i >= 0; i--) {
+      var pp = out[i];
+      if (pp.cls !== 'person') continue;
+      for (var j = 0; j < out.length; j++) {
+        var mo = out[j];
+        if (mo.cls !== 'motorcycle' && mo.cls !== 'bicycle') continue;
+        var ox = Math.min(pp.x + pp.w, mo.x + mo.w) - Math.max(pp.x, mo.x);
+        if (ox > pp.w * 0.4 && pp.by > mo.y + mo.h * 0.15 && pp.y < mo.y + mo.h * 0.5) { out.splice(i, 1); break; }
+      }
     }
     S.dets = out; S.tls = tl;
     var lead = null;
@@ -573,7 +590,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
   }
   function fitLine(P, sg) {
     var n = P.length;
-    if (n < 20) return null;
+    if (n < 14) return null;
     if (n > 1500) { var Q2 = []; for (var j = 0; j < 1500; j++) Q2.push(P[(Math.random() * n) | 0]); P = Q2; n = 1500; }
     var best = null, bc = 0, tol = 0.013;
     for (var it = 0; it < 90; it++) {
@@ -588,13 +605,13 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
       for (var k = 0; k < n; k++) if (Math.abs(P[k][0] - (m * P[k][1] + c)) < tl) cnt++;
       if (cnt > bc) { bc = cnt; best = [m, c, tl]; }
     }
-    if (!best || bc < 18) return null;
+    if (!best || bc < 12) return null;
     var sy = 0, sx = 0, syy = 0, sxy = 0, cn = 0, ymin = 9, ymax = -9;
     for (k = 0; k < n; k++) {
       var X = P[k][0], Y = P[k][1];
       if (Math.abs(X - (best[0] * Y + best[1])) < best[2]) { sy += Y; sx += X; syy += Y * Y; sxy += X * Y; cn++; if (Y < ymin) ymin = Y; if (Y > ymax) ymax = Y; }
     }
-    if (ymax - ymin < 0.1) return null;
+    if (ymax - ymin < Math.min(0.1, (HOOD() - HOR()) * 0.4)) return null;
     var den = cn * syy - sy * sy;
     var mm = den > 0 ? (cn * sxy - sy * sx) / den : best[0];
     if (mm * sg <= 0) mm = best[0];
@@ -710,13 +727,13 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
     });
     el.addEventListener('pointercancel', function () { st = null; });
   }
-  draggable($('camBtn'), 'btn', function () {
+  draggable($('camBtn'), 'btn2', function () {
     audioInit();
     if (!S.on) { camStart(); return; }
     showBox(!$('camBox').classList.contains('show'));
     updBtn();
   });
-  draggable($('camBox'), 'box', function () {
+  draggable($('camBox'), 'box2', function () {
     cfg.size = ((cfg.size || 0) + 1) % 3; save(); showBox(true);
   });
   $('tBig').onclick = function () { cfg.size = ((cfg.size || 0) + 1) % 3; save(); showBox(true); };
@@ -991,8 +1008,10 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
     if (cfg.ped && v != null && v > 2 && v < 11.2) {
       for (var i = 0; i < S.dets.length; i++) {
         var o = S.dets[i];
-        if ((o.cls === 'person' || o.cls === 'bicycle') && o.inC && o.d < 18) { alarm('ped', o.cls === 'person' ? 'Coi chừng người đi bộ' : 'Coi chừng xe đạp', 8000, 'warn'); break; }
+        if ((o.cls === 'bicycle' || o.cls === 'person' && o.h * vh() > o.w * vw() * 1.9) && o.inC && o.d < 18) { S.pedN = (S.pedN || 0) + 1; if (S.pedN < 3) break; alarm('ped', o.cls === 'person' ? 'Coi chừng người đi bộ' : 'Coi chừng xe đạp', 8000, 'warn'); break; }
+        if (i === S.dets.length - 1) S.pedN = 0;
       }
+      if (!S.dets.length) S.pedN = 0;
     }
     if (cfg.tl) tlCheck(now, v);
     calStep(now, v);
