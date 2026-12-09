@@ -121,7 +121,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
   <div class="row"><div>Tự tiết kiệm pin / đỡ nóng máy<small>Giảm tải khi pin dưới 25%, máy chậm, đứng yên; tắt camera khi đứng yên 10 phút</small></div><input type="checkbox" class="sw" data-k="eco"></div>
   <h4>Biển tốc độ</h4>
   <div class="row"><div>Đọc biển giới hạn tốc độ<small>Số đọc được đưa vào vòng tốc độ của GOFA</small></div><input type="checkbox" class="sw" data-k="sign"></div>
-  <div class="row"><div>Nhận biển cấm vượt<small>Thấy biển: hiện biển + đọc "Cấm vượt" (giữ 5 phút). Lấn trái khi đang cấm vượt: kêu gấp</small></div><input type="checkbox" class="sw" data-k="ovt"></div>
+  <div class="row"><div>Nhận biển cấm vượt<small>Thấy biển: hiện biển + đọc "Cấm vượt"; gặp biển hết cấm vượt thì tắt (nếu không thấy, tự tắt sau 5 phút). Lấn trái khi đang cấm vượt: kêu gấp</small></div><input type="checkbox" class="sw" data-k="ovt"></div>
   <h4>Âm thanh &amp; hiển thị</h4>
   <div class="row"><div>Chỉ hiện phần mặt đường<small>Cắt bớt taplo cho khung gọn (mở bảng này sẽ hiện đủ hình để chỉnh)</small></div><input type="checkbox" class="sw" data-k="crop"></div>
   <div class="row"><div>Đọc bằng giọng nói</div><input type="checkbox" class="sw" data-k="voice"></div>
@@ -349,7 +349,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
     wakeOn();
     loadModel();
     S.hist = []; S.lead = null; S.lanes = { L: null, R: null };
-    S.sv = []; S.ovV = []; S.sDbg = { ring: 0, ok: 0, notSpeed: 0 }; S.cal = []; S.calStop = 0; S.stillT = 0; S.tlRed = 0; S.tlG = 0; S.tls = []; detLoop(); laneLoop(); drawLoop(); signLoop();
+    S.sv = []; S.ovV = []; S.ovE = []; S.sDbg = { ring: 0, ok: 0, notSpeed: 0 }; S.cal = []; S.calStop = 0; S.stillT = 0; S.tlRed = 0; S.tlG = 0; S.tls = []; detLoop(); laneLoop(); drawLoop(); signLoop();
     if (!localStorage.getItem('gofacam_hint')) {
       toast('Gắn điện thoại lên kính lái, camera sau nhìn thẳng ra đường', 5000);
       try { localStorage.setItem('gofacam_hint', '1'); } catch (e) {}
@@ -975,6 +975,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
       var v = readDigits(x0, y0, w, h, W / SW);
       if (v) { S.sDbg.ok++; S.sBox = { x: nx, y: ny, w: w / SW, h: h / SH, v: v, t: now }; S.sv.push({ v: v, t: now }); }
     }
+    if (cfg.ovt !== 0 && (ovActive(now) || spdActive(now))) endScan(d, yM, now, night);
     while (S.ovV.length && now - S.ovV[0] > 3000) S.ovV.shift();
     if (S.ovV.length >= 2) { S.ovV = []; ovOk(now); }
     while (S.sv.length && now - S.sv[0].t > 3000) S.sv.shift();
@@ -1016,13 +1017,82 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
     clearTimeout(S.ovTm); S.ovTm = setTimeout(function () { var e = $('ovs'); if (e) e.style.display = 'none'; }, OV_MS);
     if (isNew) { if (cfg.voice) speak('Biển cấm vượt'); toast('⛔ Biển cấm vượt', 2500); }
   }
+  // ---------- Biển hết cấm vượt (DP.133): nền trắng, vạch chéo đen; chỉ dò khi đang cấm vượt ----------
+  var EW = 640, ec = document.createElement('canvas'), ex = ec.getContext('2d', { willReadFrequently: true });
+  function endScan(d0, yM0, now, night) {
+    var SW = EW, W0 = vw(), H0 = vh(), EH = Math.round(EW * H0 / W0);
+    if (ec.width !== EW || ec.height !== EH) { ec.width = EW; ec.height = EH; }
+    ex.drawImage(S.el, 0, 0, EW, EH);
+    var yM = Math.floor(EH * 0.75), d = ex.getImageData(0, 0, EW, yM).data;
+    var n = SW * yM, dm = new Uint8Array(n), d1 = new Uint8Array(n), lab = new Uint8Array(n), st = new Int32Array(n), i, dk = night ? 70 : 135;
+    // vạch chéo mảnh ở xa bị nhòe: lấy điểm hơi tối, rồi lấp khe giữa các vạch (lân cận 3x3 có >= 3 điểm tối)
+    for (i = 0; i < n; i++) { var r = d[i * 4], g = d[i * 4 + 1], b = d[i * 4 + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b); if (lum(d, i * 4) < dk && mx - mn < 45) d1[i] = 1; }
+    for (var yy0 = 1; yy0 < yM - 1; yy0++) for (var xx0 = 1; xx0 < SW - 1; xx0++) {
+      var k0 = yy0 * SW + xx0, c0 = d1[k0 - SW - 1] + d1[k0 - SW] + d1[k0 - SW + 1] + d1[k0 - 1] + d1[k0] + d1[k0 + 1] + d1[k0 + SW - 1] + d1[k0 + SW] + d1[k0 + SW + 1];
+      if (c0 >= 3) dm[k0] = 1;
+    }
+    function isD(x, y) { x = Math.round(x); y = Math.round(y); return x >= 0 && y >= 0 && x < SW && y < yM && dm[y * SW + x]; }
+    for (i = 0; i < n; i++) {
+      if (!dm[i] || lab[i]) continue;
+      var sp = 0, x0 = SW, x1 = 0, y0 = yM, y1 = 0, cnt = 0;
+      st[sp++] = i; lab[i] = 1;
+      while (sp) {
+        var p = st[--sp], px = p % SW, py = (p - px) / SW; cnt++;
+        if (px < x0) x0 = px; if (px > x1) x1 = px; if (py < y0) y0 = py; if (py > y1) y1 = py;
+        if (px > 0 && dm[p - 1] && !lab[p - 1]) { lab[p - 1] = 1; st[sp++] = p - 1; }
+        if (px < SW - 1 && dm[p + 1] && !lab[p + 1]) { lab[p + 1] = 1; st[sp++] = p + 1; }
+        if (py > 0 && dm[p - SW] && !lab[p - SW]) { lab[p - SW] = 1; st[sp++] = p - SW; }
+        if (py < yM - 1 && dm[p + SW] && !lab[p + SW]) { lab[p + SW] = 1; st[sp++] = p + SW; }
+      }
+      var w = x1 - x0 + 1, h = y1 - y0 + 1;
+      if (cnt < 30 || w < 14 || h < 14 || w > SW * 0.4 || h > yM * 0.6) continue;
+      var ar = w / h, fill = cnt / (w * h);
+      if (ar < 0.65 || ar > 1.5 || fill < 0.12 || fill > 0.6) continue;
+      // dải chéo: một đường chéo tối, hai góc còn lại sáng (nền trắng)
+      var a = 0, b2 = 0, cA = 0, cB = 0, N = 12;
+      for (var t = 1; t < N; t++) {
+        var f = t / N;
+        if (isD(x0 + w * (1 - f), y0 + h * f)) a++;   // chéo "/"
+        if (isD(x0 + w * f, y0 + h * f)) b2++;        // chéo "\"
+      }
+      var corner = function (fx, fy) { var dd = 0, tt = 0; for (var yy = -1; yy <= 1; yy++) for (var xx = -1; xx <= 1; xx++) { tt++; var X = Math.round(x0 + w * fx) + xx, Y = Math.round(y0 + h * fy) + yy; if (X < 0 || Y < 0 || X >= SW || Y >= yM) return 1; var k = Y * SW + X; if (dm[k] || lum(d, k * 4) < (night ? 70 : 140)) dd++; } return dd / tt; };
+      var okA = a >= 8 && corner(0.28, 0.28) < 0.35 && corner(0.72, 0.72) < 0.35;
+      var okB = b2 >= 8 && corner(0.72, 0.28) < 0.35 && corner(0.28, 0.72) < 0.35;
+      if (!okA && !okB) continue;
+      // không phải vùng đỏ (biển cấm khác)
+      var red = 0, tot = 0;
+      for (var yy2 = y0; yy2 <= y1; yy2 += 2) for (var xx2 = x0; xx2 <= x1; xx2 += 2) { var k2 = (yy2 * SW + xx2) * 4; tot++; if (d[k2] > 80 && d[k2] - d[k2 + 1] > 45) red++; }
+      if (red / tot > 0.08) continue;
+      // có 2 xe xám hai bên dải chéo → DP.133 hết cấm vượt; chỉ có vạch → DP.135 hết mọi lệnh cấm
+      // chỉ coi là "hết mọi lệnh cấm" khi chắc chắn hai bên trắng trơn; còn nghi ngờ thì chỉ hết cấm vượt (an toàn hơn: không bỏ giới hạn tốc độ nhầm)
+      var cars = !(corner(0.22, 0.5) < 0.15 && corner(0.78, 0.5) < 0.15);
+      S.ovE.push({ t: now, all: !cars }); break;
+    }
+    while (S.ovE.length && now - S.ovE[0].t > 3000) S.ovE.shift();
+    if (S.ovE.length >= 2) { var nAll = S.ovE.filter(function (x) { return x.all; }).length; S.ovE = []; ovEnd(now, nAll * 2 > 2 || nAll === 2); }
+  }
+  function spdActive(now) { return S.signV && now - S.signT < 20 * 60 * 1000; }
+  function ovEnd(now, all) {
+    var had = ovActive(now), hadSpd = all && spdActive(now);
+    if (!had && !hadSpd) return;
+    S.ovT = 0; clearTimeout(S.ovTm);
+    var e = $('ovs'); if (e) e.style.display = 'none';
+    if (all) {
+      S.signV = 0; S.signT = 0;
+      var g = $('sgn'); if (g) g.style.display = 'none';
+      postAll($('gofa').contentWindow, { gofaSignEnd: 1 }, 3);
+      if (cfg.voice) speak('Hết mọi lệnh cấm'); toast('✅ Hết mọi lệnh cấm (cấm vượt, giới hạn tốc độ)', 3000);
+    } else {
+      if (cfg.voice) speak('Hết đoạn cấm vượt'); toast('✅ Hết đoạn cấm vượt', 2500);
+    }
+  }
   function signOk(v, now) {
     var isNew = v !== S.signV || now - S.signT > 90000;
     S.signV = v; S.signT = now;
     postAll($('gofa').contentWindow, { gofaSign: v }, 3);
     var el = $('sgn');
     if (!el) { el = document.createElement('div'); el.id = 'sgn'; el.style.cssText = 'position:absolute;left:4px;top:22px;width:40px;height:40px;border-radius:50%;border:5px solid #e63946;background:#fff;color:#000;font:800 16px system-ui,Arial;display:flex;align-items:center;justify-content:center;box-sizing:border-box;pointer-events:none;z-index:2'; $('camBox').appendChild(el); }
-    el.textContent = v;
+    el.textContent = v; el.style.display = '';
     if (isNew) { if (cfg.voice) speak('Biển tốc độ ' + v); toast('Biển tốc độ ' + v + ' km/h', 2500); }
   }
 
