@@ -106,6 +106,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
   <div class="row"><div>Báo "Đèn xanh rồi"<small>Khi đang dừng đèn đỏ</small></div><input type="checkbox" class="sw" data-k="tl"></div>
   <div class="row"><div>Cảnh báo người đi bộ / xe đạp trong làn<small>Khi chạy dưới 40 km/h</small></div><input type="checkbox" class="sw" data-k="ped"></div>
   <div class="row"><div>Tự chỉnh khoảng cách<small>Mỗi lần chạy chậm lại rồi dừng sau một ô tô (tắt nếu đã chỉnh tay)</small></div><input type="checkbox" class="sw" data-k="acal"></div>
+  <div class="row"><div>🌡 Máy nóng thì tự tắt camera, mát lại tự bật<small>Đoán độ nóng qua tốc độ xử lý của máy (trình duyệt không đọc được nhiệt độ)</small></div><input type="checkbox" class="sw" data-k="heat"></div>
   <div class="row"><div>Tự tiết kiệm pin / đỡ nóng máy<small>Giảm tải khi pin dưới 25%, máy chậm, đứng yên; tắt camera khi đứng yên 10 phút</small></div><input type="checkbox" class="sw" data-k="eco"></div>
   <h4>Biển tốc độ</h4>
   <div class="row"><div>Đọc biển giới hạn tốc độ<small>Số đọc được đưa vào vòng tốc độ của GOFA</small></div><input type="checkbox" class="sw" data-k="sign"></div>
@@ -133,7 +134,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
   function $(id) { return document.getElementById(id); }
 
   // ---------- Cài đặt ----------
-  var DEF = { up: 1, upWifi: 1, fcw: 1, hw: 1, go: 1, ldw: 1, ldwMin: 50, voice: 1, beep: 1, draw: 1, fNorm: 0.69, cx: 0.5, hor2: 0, hood: 0, big: 0, sign: 1, tl: 1, ped: 1, acal: 1, eco: 1, crop: 1, size: 0 };
+  var DEF = { heat: 1, up: 1, upWifi: 1, fcw: 1, hw: 1, go: 1, ldw: 1, ldwMin: 50, voice: 1, beep: 1, draw: 1, fNorm: 0.69, cx: 0.5, hor2: 0, hood: 0, big: 0, sign: 1, tl: 1, ped: 1, acal: 1, eco: 1, crop: 1, size: 0 };
   function HOR() { return cfg.hor2 || S.ah || (vh() > vw() ? 0.36 : 0.45); }
   function HOOD() { var h = cfg.hood || (vh() > vw() ? 0.52 : 0.88); return Math.max(h, HOR() + 0.1); }
   var cfg = Object.assign({}, DEF);
@@ -292,6 +293,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
   async function camStart() {
     audioInit();
     if (S.on) return;
+    if (HEAT.timer) { clearTimeout(HEAT.timer); HEAT.timer = null; }
+    HEAT.off = false; HEAT.t0 = Date.now(); HEAT.hotSince = 0; HEAT.warm = false; S.detMs = 0;
     S.on = true;
     $('camBtn').classList.add('on');
     showBox(true);
@@ -338,7 +341,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
       try { localStorage.setItem('gofacam_hint', '1'); } catch (e) {}
     }
   }
-  function camStop() {
+  function camStop(why) {
+    if (why !== 'heat' && HEAT.timer) { clearTimeout(HEAT.timer); HEAT.timer = null; HEAT.off = false; }
     if (R && R.kind === 'cam') recStop();
     S.on = false;
     if (S.stream) { S.stream.getTracks().forEach(function (t) { t.stop(); }); S.stream = null; }
@@ -397,6 +401,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
       } catch (e) {}
       var dt = performance.now() - t0;
       S.detMs = S.detMs ? S.detMs * 0.8 + dt * 0.2 : dt;
+      heatCheck();
     }
     var spent = performance.now() - t0;
     setTimeout(detLoop, Math.max(25, 130 * slowF() - spent));
@@ -973,6 +978,63 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
     el.textContent = v;
     if (isNew) { if (cfg.voice) speak('Biển tốc độ ' + v); toast('Biển tốc độ ' + v + ' km/h', 2500); }
   }
+
+
+  // ---------- 🌡 Chống nóng: máy nóng thì tự tắt camera, mát lại tự bật ----------
+  // Trình duyệt không cho đọc nhiệt độ. Khi nóng, điện thoại tự hạ xung CPU/GPU → mỗi lần nhận diện chậm hẳn so với lúc mát.
+  var HEAT = { base: +(localStorage.getItem('gofacam_heatBase') || 0), off: false, timer: null, n: 0, t0: 0, hotSince: 0, warm: false, lastOff: 0, press: '' };
+  try {
+    if (window.PressureObserver) {
+      new PressureObserver(function (rs) { var r = rs[rs.length - 1]; HEAT.press = r ? r.state : ''; }).observe('cpu', { sampleInterval: 2000 }).catch(function () {});
+    }
+  } catch (e) {}
+  function heatSetRes(low) {
+    try {
+      var tr = S.stream && S.stream.getVideoTracks()[0]; if (!tr || !tr.applyConstraints) return;
+      tr.applyConstraints(low ? { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 12, max: 15 } } : { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } }).catch(function () {});
+    } catch (e) {}
+  }
+  function heatCheck() {
+    if (!cfg.heat || !S.on || !S.detMs) return;
+    var now = Date.now(), up = now - HEAT.t0;
+    if (up < 20000) return;
+    if (up < 120000 && !HEAT.n) {
+      if (!HEAT.base || S.detMs < HEAT.base) { HEAT.base = S.detMs; try { localStorage.setItem('gofacam_heatBase', String(Math.round(S.detMs))); } catch (e) {} }
+    }
+    var b = Math.max(40, HEAT.base || S.detMs);
+    var hotP = HEAT.press === 'serious' || HEAT.press === 'critical';
+    var hot = hotP || S.detMs > Math.max(b * 2.3, b + 260);
+    var warm = HEAT.press === 'fair' || S.detMs > Math.max(b * 1.6, b + 140);
+    if (warm !== HEAT.warm) { HEAT.warm = warm; heatSetRes(warm); if (warm) toast('🌡 Máy hơi nóng – camera giảm độ nét cho đỡ nóng', 3000); }
+    if (hot) { if (!HEAT.hotSince) HEAT.hotSince = now; } else HEAT.hotSince = 0;
+    if (HEAT.hotSince && now - HEAT.hotSince > (hotP ? 20000 : 40000)) heatOff();
+  }
+  function heatOff() {
+    var now = Date.now();
+    HEAT.n = now - HEAT.lastOff < 15 * 60000 ? Math.min(HEAT.n + 1, 4) : 1;
+    HEAT.lastOff = now;
+    var mins = [0, 3, 5, 8, 12][HEAT.n];
+    camStop('heat');
+    HEAT.off = true; HEAT.until = now + mins * 60000;
+    speak('Máy đang nóng, tạm tắt camera ' + mins + ' phút cho mát');
+    toast('🌡 Máy nóng – tạm tắt camera ' + mins + ' phút, mát lại sẽ tự bật', 6000);
+    var b = $('camBtn'); b.textContent = '🌡'; b.className = 'l2';
+    HEAT.timer = setTimeout(heatOn, mins * 60000);
+  }
+  function heatOn() {
+    HEAT.timer = null;
+    if (!HEAT.off || !EN || !cfg.heat) { HEAT.off = false; return; }
+    if (HEAT.press === 'serious' || HEAT.press === 'critical') { HEAT.timer = setTimeout(heatOn, 60000); return; }
+    HEAT.off = false;
+    toast('🌡 Máy đã mát – bật lại camera', 3000);
+    speak('Máy đã mát, bật lại camera');
+    camStart();
+  }
+  setInterval(function () {
+    if (!HEAT.off) return;
+    var left = Math.max(0, Math.ceil((HEAT.until - Date.now()) / 60000));
+    var b = $('camBtn'); if (b) b.textContent = '🌡' + left + "'";
+  }, 15000);
 
   // ---------- Thêm: đèn xanh, người đi bộ, tự chỉnh khoảng cách, tiết kiệm ----------
   var BAT = null;
