@@ -1,0 +1,31 @@
+<script>
+/* Hoa Tiêu bản GitHub: thay google.script.run bằng gọi máy chủ Apps Script qua fetch (doPost) */
+(function(){
+  var API = 'https://script.google.com/macros/s/AKfycbxgFbJxsS8P_bsCZsQFeVnYHGMqX0-flXtrvYXIpsY1McyRupPt9_cLAz0EvbHPaYwrcw/exec';
+  window.HT_API = API;
+  function call(fn, args){ return fetch(API, { method: 'POST', body: JSON.stringify({ fn: fn, args: args }) }).then(function(r){ return r.json(); }).then(function(j){ if (!j.ok) throw new Error(j.err || 'Lỗi máy chủ'); return j.data; }); }
+  function runner(ok, fail){ return new Proxy({}, { get: function(_, k){
+    if (k === 'withSuccessHandler') return function(f){ return runner(f, fail); };
+    if (k === 'withFailureHandler') return function(f){ return runner(ok, f); };
+    if (typeof k !== 'string') return undefined;
+    return function(){ var a = [].slice.call(arguments); call(k, a).then(function(v){ if (ok) ok(v); }, function(e){ if (fail) fail(e); }); };
+  } }); }
+  window.google = window.google || {}; window.google.script = { run: runner(null, null) };
+  // Chuyển dữ liệu đã lưu ở bản cũ (Apps Script) sang bản mới: chạy 1 lần
+  try {
+    var tries = +(localStorage.getItem('ht_mig_try') || 0);
+    if (!localStorage.getItem('ht_mig') && tries < 3) {
+      localStorage.setItem('ht_mig_try', String(tries + 1));
+      window.addEventListener('message', function(e){
+        var d = e.data; if (!d || !d.gofaExport) return;
+        if (String(e.origin).indexOf('googleusercontent.com') < 0) return;
+        var o = d.gofaExport, n = 0; for (var k in o) { if (k === 'ht_mig' || k === 'ht_mig_try') continue; try { localStorage.setItem(k, o[k]); n++; } catch (x) {} }
+        localStorage.setItem('ht_mig', '1');
+        if (n) location.reload();
+      });
+      var go = function(){ var f = document.createElement('iframe'); f.style.cssText = 'position:absolute;width:1px;height:1px;opacity:0;border:0;left:-9px;top:-9px'; f.src = API + '?export=1'; document.body.appendChild(f); };
+      if (document.body) go(); else document.addEventListener('DOMContentLoaded', go);
+    }
+  } catch (e) {}
+})();
+</script>
