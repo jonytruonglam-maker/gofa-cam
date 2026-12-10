@@ -849,7 +849,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
   }
   // ---------- Tự nhận biết khu đông dân cư (theo mật độ đường hẻm/nội ô quanh xe) ----------
   let autoUrban = null, zoneVotes = 0, zoneT = 0, zoneChangeT = 0;
-  var limitZone = false, kdcMan = null, kdcSaveT = 0, zoneWhy = '';
+  var limitZone = false, kdcMan = null, kdcCam = null, kdcCellM = null, kdcSaveT = 0, zoneWhy = '';
   const MINOR = {residential:1, living_street:1, service:1, unclassified:1};
   var KC = 0.003;
   var kdcGrid = store.get('kdcGrid', {});
@@ -892,9 +892,12 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
   function updateZone(p){
     if (Date.now() - zoneT < 4000) return; zoneT = Date.now();
     if (kdcMan && (trip.dist || 0) - kdcMan.odo > 3000) kdcMan = null;
+    if (kdcCam && (trip.dist || 0) - kdcCam.odo > (kdcCam.u ? 5000 : 3000)) kdcCam = null;
     const k = kdcKey(p), c = kdcGrid[k];
     let u = null, why = '';
+    kdcCellM = c && c.m != null ? !!c.m : null;
     if (kdcMan){ u = kdcMan.u; why = 'anh chỉnh tay'; if (p.spd > 1.5){ kdcMark(p, u); kdcSave(); } }
+    else if (kdcCam && kdcCellM === null){ u = kdcCam.u; why = 'camera thấy biển'; if (p.spd > 1.5 && !(c && c.m != null)){ kdcGrid[k] = {u:u ? 20 : 0, r:u ? 0 : 20, t:Date.now()}; kdcSave(); } }
     else if (c && c.m != null){ u = !!c.m; why = 'đã lưu theo anh chỉnh'; }
     else {
       const d = zoneDetect(p);
@@ -909,7 +912,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
     zoneWhy = why;
     if (autoUrban === null){ autoUrban = u; if (last) matchRoad(last); return; }
     if (u !== autoUrban){
-      if (kdcMan || ++zoneVotes >= 2){
+      if (kdcMan || kdcCam || ++zoneVotes >= 2){
         autoUrban = u; zoneVotes = 0; zoneChangeT = Date.now();
         if (last) matchRoad(last);
         if (cfg.zone === 'auto' && p.spd > 3) say((u ? 'Vào khu dân cư' : 'Ra khỏi khu dân cư') + (limitZone && curLimit ? ', tốc độ tối đa ' + curLimit : ''));
@@ -929,11 +932,23 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
   function kdcToggle(){
     if (cfg.zone !== 'auto'){ toast('Cài đặt đang khóa vùng – vào Cài đặt chọn lại Tự nhận biết', 3000); return; }
     const u = !isUrban();
-    kdcMan = {u:u, odo:trip.dist || 0}; autoUrban = u; zoneVotes = 0; zoneT = 0; zoneWhy = 'anh chỉnh tay';
+    kdcMan = {u:u, odo:trip.dist || 0}; kdcCam = null; autoUrban = u; zoneVotes = 0; zoneT = 0; zoneWhy = 'anh chỉnh tay';
     if (last){ kdcMark(last, u); kdcSave(true); matchRoad(last); }
     renderKdc();
     say((u ? 'Đã chỉnh, trong khu dân cư' : 'Đã chỉnh, ngoài khu dân cư') + (curLimit ? ', tốc độ ' + curLimit : ''));
     toast((u ? '🏘 Trong khu dân cư' : '🌾 Ngoài khu dân cư') + ' – app lưu đoạn 3 km tới để lần sau tự biết. Bấm lại để đổi.', 4000);
+  }
+  function kdcCamSet(u){
+    if (cfg.zone !== 'auto' || kdcMan) return;
+    kdcCam = {u:u, odo:trip.dist || 0};
+    if (kdcCellM !== null) return;
+    zoneWhy = 'camera thấy biển'; zoneVotes = 0; zoneT = 0;
+    if (autoUrban !== u){
+      autoUrban = u; zoneChangeT = Date.now();
+      if (last) matchRoad(last);
+      say((u ? 'Vào khu dân cư' : 'Ra khỏi khu dân cư') + (limitZone && curLimit ? ', tốc độ tối đa ' + curLimit : ''));
+    }
+    renderKdc();
   }
   // ---------- Biển tốc độ đã ghi (ưu tiên hơn OSM) ----------
   function parseNote(n){ const o = {}; String(n||'').split(';').forEach(s=>{ const m = s.match(/^(\w+)=(\d+(?:\.\d+)?)$/); if (m) o[m[1]] = +m[2]; }); return o; }
@@ -2309,6 +2324,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
   function camRemember(v){ try{ if (!last) return; var L = store.get('camSigns', []), now = Date.now(), hit = null; for (var i = 0; i < L.length; i++){ if (L[i].v === v && dist(L[i], last) < 150 && now - L[i].t > 600000 && !L[i].sent){ hit = L[i]; break; } } if (hit){ hit.sent = 1; report('speed', +last.lat.toFixed(6), +last.lon.toFixed(6), 'v=' + v + (last.spd > 1.5 ? ';h=' + Math.round(heading) : '') + ';cam=1'); } else if (!L.some(function(x){ return x.v === v && dist(x, last) < 150 && now - x.t < 600000; })) L.push({v: v, lat: last.lat, lon: last.lon, t: now}); if (L.length > 300) L = L.slice(-300); store.set('camSigns', L); }catch(e){} }
   function camApply(){ if (CS && !limitMine && trip.dist - CS.odo < 3000 && Date.now() - CS.t < 1200000){ curLimit = CS.v; limitEstimated = false; limitTT = false; limitHere = false; limitCam = true; } else limitCam = false; }
   window.addEventListener('message', function(e){ var d = e.data; if (!d || typeof d !== 'object' || !d.gofaSign || cfg.cam === false) return; if (String(e.origin).indexOf('github.io') < 0) return; var v = +d.gofaSign; if (!(v >= 5 && v <= 130)) return; CS = {v: v, t: Date.now(), odo: trip.dist || 0}; camRemember(v); if (!limitMine){ curLimit = v; limitEstimated = false; limitTT = false; limitHere = false; limitCam = true; renderLimit(); } });
+  window.addEventListener('message', function(e){ var d = e.data; if (!d || typeof d !== 'object' || !d.gofaZone || cfg.cam === false) return; if (String(e.origin).indexOf('github.io') < 0) return; kdcCamSet(+d.gofaZone === 1); });
   window.addEventListener('message', function(e){ var d = e.data; if (!d || typeof d !== 'object' || !d.gofaSignEnd || cfg.cam === false) return; if (String(e.origin).indexOf('github.io') < 0) return; CS = null; if (limitCam && !limitMine){ limitCam = false; curLimit = null; limitEstimated = false; } try{ renderLimit(); }catch(x){} });
   window.addEventListener('message', function(e){ var d = e.data; if (!d || typeof d !== 'object' || !d.gofaVid) return; if (String(e.origin).indexOf('github.io') < 0) return;
     var rep = function(r){ try{ window.top.postMessage({gofaVidRes: d.id, ok: r.ok, data: r.data, err: r.err}, '*'); }catch(x){} };
