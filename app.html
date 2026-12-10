@@ -335,6 +335,7 @@
 <button id="sos" title="SOS">SOS</button>
 <div id="results"></div>
 <div id="searchbar">
+  <button id="btnVoice" title="Trợ lý giọng nói" aria-label="Trợ lý giọng nói"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="3" width="7" height="11" rx="3.5"/><path d="M3 11a6.5 6.5 0 0 0 13 0M9.5 17.5V21M6.5 21h6"/><path d="M19 2.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z" fill="currentColor" stroke-width="1.2"/></svg></button>
   <div class="ic"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></div>
   <input id="q" placeholder="Tìm kiếm địa điểm" autocomplete="off">
   <button id="btnSet" title="Cài đặt"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 01-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 010-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 014 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 010 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg></button>
@@ -2006,11 +2007,17 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
   }
   function showList(items, header, footer){
     sItems = items;
-    const h = here(), box = $('results');
-    box.innerHTML = (header || '') + (items.length ? items.map((x,i)=>
-      `<div data-i="${i}"><b>${esc(x.icon ? x.icon + ' ' + x.name : x.name)}</b><span style="color:var(--muted)">${esc(x.sub || '')}${x.sub ? ' · ' : ''}${(dist(h, x)/1000).toFixed(1)} km</span></div>`).join('')
-      : '<div style="color:var(--muted)">Không tìm thấy. Thử gõ tên khác hoặc thêm tên tỉnh/thành.</div>') + (footer || '');
+    const box = $('results');
+    box.innerHTML = (header || '') + (items.length ? items.map((x,i)=>srRow(x, i, false)).join('')
+      : `<div class="sr-msg">Không tìm thấy. Thử gõ tên khác hoặc thêm tên huyện, tỉnh.</div>`) + (footer || '');
     box.style.display = 'block';
+  }
+  function srRow(x, i, edit){
+    const km = last && x.lat != null ? dist(last, x) * 0.001 : null;
+    return `<div class="sr-row" data-i="${i}"><span class="sr-ico">${x.icon || '📍'}</span><span class="sr-txt"><b>${esc(x.name || '')}</b>` +
+      (x.sub ? `<small>${esc(x.sub)}</small>` : '') + `</span>` +
+      (km != null ? `<span class="sr-km">${km < 10 ? km.toFixed(1) : Math.round(km)} km</span>` : '') +
+      (edit ? `<span class="sr-ed" data-unsave="${i}" aria-label="Sửa">✏️</span>` : '') + `</div>`;
   }
   // địa điểm đã lưu (⭐) – lưu trên máy, hiện đầu danh sách khi bấm vào ô tìm kiếm
   function savedList(){ return bookSorted().slice(0, 8).map(b=>({icon:(GROUPS[b.grp]||GROUPS.other).i, name:(b.pin ? '📍 ' : '') + b.name, sub:b.note || '', lat:b.lat, lon:b.lon, bid:b.id})); }
@@ -2021,20 +2028,18 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
     const nm = decodeURIComponent(name||'') || 'Địa điểm đã lưu';
     map.closePopup(); bookEdit(null, {name:nm, lat:+lat, lon:+lon});
   };
+  const QSHORT = {ev:'Trạm sạc', parking:'Bãi đỗ', food:'Quán ăn', repair:'Sửa xe', wc:'Vệ sinh'};
   function showQuick(){
-    const r = recent(), sv = savedList();
-    const chips = `<div style="display:flex;flex-wrap:wrap;gap:8px;padding:12px 14px;cursor:default">` +
-      QUICK.map(c=>`<button class="btn ghost" data-quick="${c.k}" style="padding:8px 12px;font-weight:600">${c.icon} ${c.label}</button>`).join('') + `</div>`;
-    sItems = sv.map(x=>Object.assign({icon:'⭐'}, x)).concat(r.map(x=>Object.assign({icon:'🕘'}, x)));
-    const head = t=>`<div style="font-size:12px;color:var(--muted);cursor:default;padding:8px 16px">${t}</div>`;
-    const row = (x,i)=>`<div data-i="${i}" style="display:flex;align-items:center;gap:8px"><span style="flex:1;min-width:0"><b>${x.icon} ${esc(x.name)}</b><span style="color:var(--muted)">${esc(x.sub || '')}</span></span>` +
-      (x.bid ? `<span data-unsave="${i}" style="padding:4px 10px;font-size:17px">✏️</span>` : '') + `</div>`;
-    // gợi ý (đã lưu, tìm gần đây) hiện trước, các nút nhanh (trạm sạc, cây xăng…) ở dưới
-    $('results').innerHTML =
-      (sv.length ? `<div data-book="1" style="display:flex;justify-content:space-between;font-size:12px;color:var(--muted);padding:8px 16px"><span>📒 Sổ địa điểm</span><span style="color:var(--brand-strong);font-weight:600">Mở cả sổ ›</span></div>` + sItems.slice(0, sv.length).map((x,i)=>row(x,i)).join('') : '') +
-      (r.length ? head('Tìm gần đây') + sItems.slice(sv.length).map((x,i)=>row(x, i + sv.length)).join('') : '') +
-      head('Tìm nhanh quanh đây') + chips +
-      (sv.length ? '' : head('Mẹo: bấm vào một địa điểm rồi chọn 📒 Lưu vào sổ để lần sau khỏi tìm lại'));
+    const r = recent().slice(0, 5), sv = savedList().slice(0, 4);
+    sItems = sv.concat(r.map(x=>Object.assign({icon:'🕘'}, x)));
+    const chips = `<div class="sr-chips">` +
+      QUICK.map(c=>`<button class="sr-chip" data-quick="${c.k}">${c.icon} ${QSHORT[c.k] || c.label}</button>`).join('') + `</div>`;
+    $('results').innerHTML = chips +
+      `<div class="sr-head" data-book="1"><span>Sổ địa điểm</span><span class="sr-more">${sv.length ? 'Mở cả sổ ›' : 'Mở sổ ›'}</span></div>` +
+      (sv.length ? sv.map((x,i)=>srRow(x, i, !!x.bid)).join('')
+        : `<div class="sr-msg">Bấm vào một địa điểm rồi chọn Lưu vào sổ để lần sau khỏi tìm lại.</div>`) +
+      (r.length ? `<div class="sr-head"><span>Tìm gần đây</span></div>` + r.map((x,i)=>srRow(sItems[i + sv.length], i + sv.length, false)).join('') : '') +
+      `<div class="sr-msg sr-tip">Mẹo: chạm nút micro bên trái ô tìm kiếm rồi nói “tìm đường đến…”</div>`;
     $('results').style.display = 'block';
   }
   const gGeoCache = {};
@@ -2086,7 +2091,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
         if (la == null) return null;
         return {icon:c.icon, name:t.name || t.brand || c.label, sub:[t['addr:street'], t.opening_hours].filter(Boolean).join(' · '), lat:la, lon:lo};
       }).filter(Boolean).sort((a,b)=>dist(h,a) - dist(h,b)).slice(0, 25);
-      showList(items, `<div style="font-size:12px;color:var(--muted);cursor:default;padding:8px 16px">${c.icon} ${c.label} trong bán kính 5 km</div>`);
+      showList(items, `<div class="sr-head"><span>${c.icon} ${c.label} trong 5 km</span></div>`);
     }catch(e){ if (seq === sSeq) showList([], '<div style="color:var(--warn-text);cursor:default">Máy chủ bản đồ đang bận, thử lại sau.</div>'); }
   }
   function pick(x){
@@ -2123,16 +2128,230 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
     sTimer = setTimeout(()=>search(v), 600);
   });
   $('q').addEventListener('keydown', e=>{ if (e.key === 'Enter'){ clearTimeout(sTimer); const v = $('q').value.trim(); if (v) search(v); } });
+
+  
+  const VA = {rec:null, on:false, auto:null, shut:null};
+  const VA_MIC = `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="3" width="7" height="11" rx="3.5"/><path d="M3 11a6.5 6.5 0 0 0 13 0M9.5 17.5V21M6.5 21h6"/><path d="M19 2.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z" fill="currentColor" stroke-width="1.2"/></svg>`;
+  const VA_HINTS = ['Tìm đường đến chợ Sóc Trăng', 'Trạm sạc gần nhất', 'Cây xăng gần đây', 'Về nhà', 'Xe tôi đỗ ở đâu', 'Dừng dẫn đường'];
+  (function vaCss(){
+    const st = document.createElement('style');
+    st.textContent = `
+  #results{bottom:86px;max-height:56vh;padding:4px 0 6px;border-radius:20px;overscroll-behavior:contain}
+  #results .sr-chips{display:flex;gap:8px;overflow-x:auto;padding:12px 12px 8px;border:0;cursor:default;scrollbar-width:none}
+  #results .sr-chips::-webkit-scrollbar{display:none}
+  #results .sr-chip{flex:none;display:flex;align-items:center;gap:6px;height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink);font-family:inherit;font-size:14px;font-weight:600;white-space:nowrap;cursor:pointer}
+  #results .sr-chip .ht-ic{width:18px;height:18px;color:var(--brand-strong)}
+  #results .sr-head{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:14px 16px 6px;border:0;font-size:13px;font-weight:700;color:var(--muted);cursor:default}
+  #results .sr-head[data-book]{cursor:pointer}
+  #results .sr-more{font-weight:600;color:var(--brand-strong)}
+  #results .sr-row{display:flex;align-items:center;gap:12px;min-height:60px;box-sizing:border-box;padding:8px 8px 8px 16px;border:0;cursor:pointer}
+  #results .sr-row+.sr-row{border-top:1px solid var(--line)}
+  #results .sr-row:active{background:var(--surface-2)}
+  #results .sr-ico{flex:none;width:40px;height:40px;border-radius:12px;background:var(--surface-2);color:var(--brand-strong);display:flex;align-items:center;justify-content:center;font-size:18px}
+  #results .sr-ico .ht-ic{width:20px;height:20px;margin:0}
+  #results .sr-txt{flex:1;min-width:0;display:block}
+  #results .sr-txt b{display:block;font-size:16px;font-weight:600;line-height:1.3;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #results .sr-txt small{display:block;font-size:13px;line-height:1.35;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #results .sr-km{flex:none;font-family:'Barlow Condensed',sans-serif;font-size:16px;font-weight:600;color:var(--muted);padding-right:8px}
+  #results .sr-ed{flex:none;width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:var(--muted)}
+  #results .sr-msg{padding:12px 16px;border:0;font-size:14px;color:var(--muted);cursor:default}
+  #results .sr-tip{font-size:12px;padding-top:14px}
+  #searchbar .ic{background:var(--surface-2);color:var(--brand-strong)}
+  #searchbar .ic svg{stroke:currentColor}
+  #btnVoice{order:0;flex:none;width:48px;height:48px;border-radius:50%;border:0;display:flex;align-items:center;justify-content:center;background:var(--brand);color:var(--on-brand);cursor:pointer}
+  #btnVoice.on{outline:3px solid var(--brand);outline-offset:3px}
+  #vaPanel{position:absolute;left:12px;right:12px;bottom:86px;z-index:640;display:none;background:var(--surface);color:var(--ink);border-radius:20px;box-shadow:var(--shadow-float);padding:14px 14px 12px}
+  #vaPanel.show{display:block}
+  #vaPanel .va-top{display:flex;align-items:center;gap:12px}
+  #vaPanel .va-orb{position:relative;flex:none;width:56px;height:56px;border-radius:50%;border:0;background:var(--brand);color:var(--on-brand);display:flex;align-items:center;justify-content:center;cursor:pointer}
+  #vaPanel.listen .va-orb::after{content:"";position:absolute;inset:-6px;border-radius:50%;border:3px solid var(--brand);animation:vaRing 1.2s ease-out infinite}
+  @keyframes vaRing{from{transform:scale(.9);opacity:.9}to{transform:scale(1.35);opacity:0}}
+  #vaPanel .va-st{flex:1;min-width:0}
+  #vaPanel .va-st b{display:block;font-size:18px;font-weight:700}
+  #vaPanel .va-st span{display:block;font-size:13px;color:var(--muted);margin-top:2px}
+  #vaPanel .va-x{flex:none;width:44px;height:44px;border-radius:50%;border:0;background:var(--surface-2);color:var(--ink-2);display:flex;align-items:center;justify-content:center;cursor:pointer}
+  #vaPanel .va-text{min-height:24px;margin:12px 2px 6px;font-size:17px;font-weight:600}
+  #vaPanel .va-hints{display:flex;gap:8px;overflow-x:auto;padding:4px 0 2px;scrollbar-width:none}
+  #vaPanel .va-hints::-webkit-scrollbar{display:none}
+  #vaPanel .va-hints button{flex:none;height:38px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink);font-family:inherit;font-size:14px;font-weight:500;white-space:nowrap;cursor:pointer}
+  `;
+    document.head.appendChild(st);
+  })();
+  function vaFold(c){ return c.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd'); }
+  function vaMap(t){
+    const o = String(t || '').replace(/[.?!,;]+/g, ' ').replace(/\s+/g, ' ').trim();
+    const parts = Array.from(o).map(vaFold);
+    if (parts.every(p=>p.length === 1)) return {o:Array.from(o), n:parts.join(''), same:true};
+    return {o:Array.from(vaFold(o)), n:vaFold(o), same:false};
+  }
+  function vaPanel(){
+    let p = $('vaPanel'); if (p) return p;
+    p = document.createElement('div'); p.id = 'vaPanel';
+    p.innerHTML = `<div class="va-top"><button class="va-orb" data-va="mic" aria-label="Nói lại">${VA_MIC}</button>` +
+      `<div class="va-st"><b id="vaTitle">Trợ lý Hoa Tiêu</b><span id="vaSub"></span></div>` +
+      `<button class="va-x" data-va="close" aria-label="Đóng">✖</button></div>` +
+      `<div id="vaText" class="va-text"></div>` +
+      `<div class="va-hints">` + VA_HINTS.map(h=>`<button data-vh="${esc(h)}">${esc(h)}</button>`).join('') + `</div>`;
+    document.body.appendChild(p);
+    p.onclick = e=>{
+      const b = e.target.closest('[data-va],[data-vh]'); if (!b) return;
+      if (b.dataset.vh){ vaStop(); vaRun(b.dataset.vh); return; }
+      if (b.dataset.va === 'close'){ vaClose(); return; }
+      if (b.dataset.va === 'mic'){ if (VA.on) vaStop(); else vaListen(); }
+    };
+    return p;
+  }
+  function vaSet(t, s){ vaPanel(); $('vaTitle').textContent = t; if (s != null) $('vaSub').textContent = s; }
+  function vaOpen(){
+    const p = vaPanel(); clearTimeout(VA.shut);
+    $('results').style.display = 'none'; $('q').blur();
+    p.classList.add('show'); $('vaText').textContent = '';
+    vaListen();
+  }
+  function vaClose(){ vaStop(); clearTimeout(VA.shut); const p = $('vaPanel'); if (p) p.classList.remove('show'); }
+  function vaStop(){
+    VA.on = false; $('btnVoice').classList.remove('on');
+    const p = $('vaPanel'); if (p) p.classList.remove('listen');
+    const r = VA.rec; VA.rec = null;
+    if (r){ try{ r.abort(); }catch(e){} }
+  }
+  function vaDone(msg, keep){
+    vaSet(msg, ''); say(msg); clearTimeout(VA.shut);
+    if (!keep) VA.shut = setTimeout(()=>{ if (!VA.on) vaClose(); }, 3500);
+  }
+  function vaListen(){
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR){
+      vaSet('Máy chưa hỗ trợ nghe ở đây', 'Chạm một gợi ý bên dưới, hoặc chạm ô tìm kiếm rồi bấm micro trên bàn phím.');
+      return;
+    }
+    vaStop(); clearTimeout(VA.shut);
+    const r = new SR(); VA.rec = r;
+    r.lang = 'vi-VN'; r.interimResults = true; r.maxAlternatives = 1; r.continuous = false;
+    let fin = '', err = false;
+    r.onstart = ()=>{
+      if (VA.rec !== r) return;
+      VA.on = true; $('btnVoice').classList.add('on'); vaPanel().classList.add('listen');
+      vaSet('Đang nghe…', 'Ví dụ: tìm đường đến chợ Sóc Trăng');
+    };
+    r.onresult = e=>{
+      let t = '';
+      for (let i = 0; i < e.results.length; i++){ t += e.results[i][0].transcript; if (e.results[i].isFinal) fin = t; }
+      $('vaText').textContent = t;
+    };
+    r.onerror = e=>{
+      err = true;
+      const m = {'not-allowed':'Chưa cho phép dùng micro. Cho phép Micro trong cài đặt trình duyệt rồi thử lại.',
+        'service-not-allowed':'Máy chưa cho dùng nhận giọng nói.', 'no-speech':'Không nghe thấy gì. Chạm micro để nói lại.',
+        'network':'Mạng yếu, chưa nhận được giọng nói.', 'audio-capture':'Không mở được micro.'};
+      if (e.error !== 'aborted') vaSet('Chưa nghe được', m[e.error] || ('Lỗi: ' + e.error));
+    };
+    r.onend = ()=>{
+      const mine = VA.rec === r;
+      if (mine){ VA.rec = null; VA.on = false; $('btnVoice').classList.remove('on'); vaPanel().classList.remove('listen'); }
+      if (!mine || err) return;
+      const t = (fin || $('vaText').textContent || '').trim();
+      if (t) vaRun(t); else vaSet('Chạm micro để nói', '');
+    };
+    try{ r.start(); }catch(e){ VA.rec = null; vaSet('Không mở được micro', String(e && e.message || e)); }
+  }
+  async function vaRun(text){
+    const t = String(text || '').trim(); if (!t) return;
+    vaPanel().classList.add('show'); clearTimeout(VA.shut);
+    $('vaText').textContent = '“' + t + '”';
+    const mp = vaMap(t), n = mp.n;
+    if (/(dung|tat|huy|ket thuc|thoat|ngung)\b.*(dan duong|chi duong|tim duong|duong di)/.test(n)){
+      if (nav){ stopNav(); vaDone('Đã dừng dẫn đường.'); return; }
+      const cb = $('routeCard').querySelector('[data-rc=close]');
+      if ($('routeCard').style.display !== 'none' && cb){ cb.click(); vaDone('Đã đóng tuyến đường.'); return; }
+      vaDone('Đang không dẫn đường.'); return;
+    }
+    if (/xe (cua )?((toi|minh|em|anh) )?(dang )?do o dau|tim xe (cua )?(toi|minh)|cho do xe cua (toi|minh)|xe dang do/.test(n)){
+      const b = book.find(x=>x.id === 'P_park');
+      if (b){ vaGo({name:b.name || 'Xe đang đỗ', sub:b.note || '', lat:b.lat, lon:b.lon}, 'Xe đang đỗ ở ' + (b.name || 'chỗ đã lưu')); }
+      else vaDone('Chưa lưu chỗ đỗ xe.', true);
+      return;
+    }
+    if (/^(.* )?(ve|toi|den|di ve) nha( minh| toi| em| rieng)?$/.test(n)) return vaBook('home', 'nhà');
+    if (/(ve|toi|den) (cong ty|co quan|van phong)$/.test(n)) return vaBook('work', 'công ty');
+    const QK = [['ev', /tram sac|sac pin|sac xe|cho sac|tru sac|cay sac/], ['fuel', /cay xang|tram xang|do xang|xang dau/],
+      ['parking', /bai do|bai xe|cho do xe|giu xe|gui xe/], ['food', /quan an|an com|an uong|quan com|ca phe|cafe|quan nuoc|an trua|an toi|an sang/],
+      ['repair', /sua xe|tiem lop|va lop|ga ra|garage|rua xe/], ['wc', /ve sinh|toilet|wc|nha tam/]];
+    for (const [k, re] of QK){
+      if (!re.test(n)) continue;
+      const c = QUICK.find(c=>c.k === k);
+      if (k === 'ev'){ vaDone('Đang tìm trạm sạc gần anh.'); $('btnEv').onclick(); return; }
+      vaSet('Đang tìm ' + c.label.toLowerCase() + '…', '');
+      $('q').value = c.label;
+      await searchNearby(c);
+      if (!sItems.length){ vaDone('Không thấy ' + c.label.toLowerCase() + ' trong 5 km.', true); return; }
+      const x = sItems[0], km = last ? (dist(last, x) * 0.001).toFixed(1).replace('.', ',') : '';
+      if (/gan nhat|dan duong|chi duong|tim duong|di den|di toi|duong den|duong toi/.test(n)){ vaGo(x, c.label + ' gần nhất là ' + x.name + (km ? ', cách ' + km + ' ki lô mét' : '')); return; }
+      vaClose(); $('results').style.display = 'block';
+      say('Có ' + sItems.length + ' chỗ. Gần nhất là ' + x.name + (km ? ', cách ' + km + ' ki lô mét' : ''));
+      return;
+    }
+    let m = n.match(/^(?:hay |giup (?:toi|em|minh|anh) |cho (?:toi|em|minh|anh) |lam on |toi muon |em muon |minh muon )*(?:tim duong|chi duong|dan duong|duong|di|chay|cho toi|dua toi|ve)(?: den| toi| ve| qua| ra| vo| vao| sang)? (.+)$/);
+    if (m){ const dest = mp.same ? mp.o.slice(n.length - m[1].length).join('').trim() : m[1]; return vaRoute(dest); }
+    m = n.match(/^(?:hay |giup (?:toi|em|minh|anh) )?(?:tim kiem|tim|kiem|tra|xem) (.+)$/);
+    const q = m ? (mp.same ? mp.o.slice(n.length - m[1].length).join('').trim() : m[1]) : mp.o.join('');
+    vaClose(); $('q').value = q; say('Đang tìm ' + q); search(q);
+  }
+  function vaBook(grp, label){
+    const b = bookSorted().find(x=>x.grp === grp);
+    if (!b){ vaDone('Chưa lưu địa chỉ ' + label + ' trong sổ. Mở Sổ địa điểm để thêm.', true); return; }
+    vaGo({name:b.name, sub:b.note || '', lat:b.lat, lon:b.lon});
+  }
+  async function vaRoute(dest){
+    vaSet('Đang tìm ' + dest + '…', '');
+    $('q').value = dest;
+    await search(dest);
+    if (!sItems.length){ $('results').style.display = 'none'; vaDone('Không tìm thấy ' + dest + '. Anh nói thêm tên huyện hoặc tỉnh nhé.', true); return; }
+    vaGo(sItems[0]);
+  }
+  function vaGo(x, intro){
+    vaClose();
+    say((intro ? intro + '. ' : '') + 'Đang tìm đường đến ' + x.name);
+    pick(x);
+    if (last) vaAutoStart();
+  }
+  function vaAutoStart(){
+    clearInterval(VA.auto);
+    const card = $('routeCard');
+    let n = 0, cd = -1, cancel = false;
+    const stop = ()=>{ cancel = true; };
+    card.addEventListener('pointerdown', stop, {once:true});
+    VA.auto = setInterval(()=>{
+      const b = card.querySelector('[data-rc=start]');
+      if (cancel || card.style.display === 'none' || ++n > 60){
+        clearInterval(VA.auto); card.removeEventListener('pointerdown', stop);
+        if (b && b.dataset.t0) b.textContent = b.dataset.t0;
+        return;
+      }
+      if (!b) return;
+      if (cd < 0){ cd = 6; b.dataset.t0 = b.textContent; say('Đã có đường. Tự bắt đầu sau 5 giây, chạm vào bảng đường đi để hủy.'); }
+      cd--;
+      if (cd <= 0){ clearInterval(VA.auto); card.removeEventListener('pointerdown', stop); b.click(); return; }
+      b.textContent = '▲ Bắt đầu (' + cd + ')';
+    }, 1000);
+  }
+  window.vaRun = vaRun;
+  $('btnVoice').onclick = ()=>{
+    const p = $('vaPanel');
+    if (p && p.classList.contains('show') && VA.on){ vaClose(); return; }
+    vaOpen();
+  };
+  map.on('click', ()=>{ vaClose(); });
   map.on('click', ()=>{ $('results').style.display = 'none'; });
 
 
-  // ---------- Sổ địa điểm (lưu trên máy + Google Sheet, trang "DiaDiem") ----------
+  
   const GROUPS = {home:{i:'🏠', n:'Nhà'}, work:{i:'🏢', n:'Công việc'}, client:{i:'👤', n:'Khách hàng'}, ev:{i:'⚡', n:'Trạm sạc'}, park:{i:'🅿️', n:'Chỗ đỗ xe'}, other:{i:'⭐', n:'Khác'}};
   let book = store.get('book', []), bookGrp = 'all', plEditing = null, plDelArm = 0;
   const remindT = {}, parkState = {odo0:trip.dist, stillSince:0, stillPos:null};
   const normTxt = s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd');
   const saveBook = ()=> store.set('book', book);
-  // chuyển danh sách ⭐ cũ sang sổ (1 lần)
+  
   if (!store.get('bookMig', 0)){
     store.get('saved', []).forEach((x, k)=>{ if (!book.some(b=>dist(b, x) < 30)) book.push({id:'B' + Date.now().toString(36) + k, name:x.name || 'Địa điểm', grp:'other', lat:+x.lat, lon:+x.lon, note:'', remind:'', pin:0, t:Date.now(), pending:1}); });
     saveBook(); store.set('bookMig', 1);
@@ -2157,7 +2376,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
     const q = store.get('bookDelQ', []); q.push(id); store.set('bookDelQ', q);
     bookFlushDel();
   }
-  // lấy sổ từ Sheet (đổi máy, xóa dữ liệu vẫn còn); chỗ chưa gửi được thì gửi lại
+  
   function bookLoad(){
     if (!hasServer) return;
     bookFlushDel();
