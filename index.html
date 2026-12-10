@@ -122,6 +122,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
   <h4>Biển tốc độ</h4>
   <div class="row"><div>Đọc biển giới hạn tốc độ<small>Số đọc được đưa vào vòng tốc độ của GOFA</small></div><input type="checkbox" class="sw" data-k="sign"></div>
   <div class="row"><div>Nhận biển khu dân cư<small>Thấy biển R.420 (nền xanh, hình nhà trắng) báo app vào khu dân cư; biển R.421 (có gạch chéo đỏ) báo ra khỏi. App tự đổi giới hạn tốc độ</small></div><input type="checkbox" class="sw" data-k="kdc"></div>
+  <div class="row"><div>Tự lưu ảnh biển báo<small>Khi camera thấy hoặc nghi có biển (kể cả lúc chưa chắc), lưu 1 ảnh có khung vàng, giờ, tốc độ, tọa độ. Gửi cho Claude để chỉnh độ nhạy. Tối đa 400 ảnh, ảnh cũ tự xóa</small></div><input type="checkbox" class="sw" data-k="snap"></div>
+  <div class="row"><div>Ảnh biển đã lưu: <b id="snapN">0</b><small>Gửi: chia sẻ 30 ảnh mới nhất qua Zalo/Drive</small></div><button id="snapSend" style="height:40px;padding:0 14px;border-radius:12px;border:0;background:#2ec4b6;color:#04201d;font-weight:600;font-size:14px;margin-left:6px;flex:none">Gửi</button><button id="snapDel" style="height:40px;padding:0 14px;border-radius:12px;border:0;background:#3a4a50;color:#fff;font-weight:600;font-size:14px;margin-left:6px;flex:none">Xóa</button></div>
   <div class="row"><div>Nhận biển cấm vượt<small>Thấy biển: hiện biển + đọc "Cấm vượt"; gặp biển hết cấm vượt thì tắt (nếu không thấy, tự tắt sau 5 phút). Lấn trái khi đang cấm vượt: kêu gấp</small></div><input type="checkbox" class="sw" data-k="ovt"></div>
   <h4>Âm thanh &amp; hiển thị</h4>
   <div class="row"><div>Chỉ hiện phần mặt đường<small>Cắt bớt taplo cho khung gọn (mở bảng này sẽ hiện đủ hình để chỉnh)</small></div><input type="checkbox" class="sw" data-k="crop"></div>
@@ -149,7 +151,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
   function $(id) { return document.getElementById(id); }
 
   // ---------- Cài đặt ----------
-  var DEF = { heat: 1, up: 1, upWifi: 1, fcw: 1, hw: 1, go: 1, ldw: 1, ldwMin: 50, voice: 1, beep: 1, draw: 1, fNorm: 0.69, cx: 0.5, hor2: 0, hood: 0, big: 0, sign: 1, kdc: 1, ovt: 1, tl: 1, ped: 1, acal: 1, eco: 1, crop: 1, size: 0 };
+  var DEF = { heat: 1, up: 1, upWifi: 1, fcw: 1, hw: 1, go: 1, ldw: 1, ldwMin: 50, voice: 1, beep: 1, draw: 1, fNorm: 0.69, cx: 0.5, hor2: 0, hood: 0, big: 0, sign: 1, kdc: 1, ovt: 1, snap: 1, tl: 1, ped: 1, acal: 1, eco: 1, crop: 1, size: 0 };
   function HOR() { return cfg.hor2 || S.ah || (vh() > vw() ? 0.36 : 0.45); }
   function HOOD() { var h = cfg.hood || (vh() > vw() ? 0.52 : 0.88); return Math.max(h, HOR() + 0.1); }
   var cfg = Object.assign({}, DEF);
@@ -866,6 +868,62 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
     $('horR').value = HOR(); $('hoodR').value = HOOD(); toast('Đã đặt lại');
   };
 
+  // ---------- Hộp đen biển báo: tự lưu ảnh để chỉnh ngưỡng ----------
+  var snapDb = null, snapLast = {}, snapCv = document.createElement('canvas');
+  function snapOpen(cb) {
+    if (snapDb) return cb(snapDb);
+    try {
+      var r = indexedDB.open('gofacam_snaps', 1);
+      r.onupgradeneeded = function () { r.result.createObjectStore('s', { keyPath: 'id' }); };
+      r.onsuccess = function () { snapDb = r.result; cb(snapDb); };
+    } catch (e) {}
+  }
+  function snap(kind, box) {
+    if (!cfg.snap || !S.el) return;
+    var now = Date.now(), gap = (kind === 'vongdo' || kind === 'kdc-gan') ? 6000 : 2500;
+    if (now - (snapLast[kind] || 0) < gap) return;
+    snapLast[kind] = now;
+    try {
+      var W = vw(), H = vh(); if (!W || !H) return;
+      var cw = 640, ch = Math.round(cw * H / W); snapCv.width = cw; snapCv.height = ch;
+      var x = snapCv.getContext('2d'); x.drawImage(S.el, 0, 0, cw, ch);
+      if (box) { x.strokeStyle = '#ffeb3b'; x.lineWidth = 2; x.strokeRect(box.x * cw - 3, box.y * ch - 3, box.w * cw + 6, box.h * ch + 6); }
+      var sp = speed(), lp = S.lastPos || {};
+      x.fillStyle = 'rgba(0,0,0,.6)'; x.fillRect(0, ch - 18, cw, 18); x.fillStyle = '#fff'; x.font = '12px sans-serif';
+      x.fillText(kind + '  ' + new Date(now).toLocaleString('vi-VN') + (sp != null ? '  ' + Math.round(sp * 3.6) + ' km/h' : '') + (lp.lat ? '  ' + lp.lat.toFixed(5) + ',' + lp.lon.toFixed(5) : ''), 6, ch - 5);
+      snapCv.toBlob(function (b) {
+        if (!b) return;
+        snapOpen(function (db) {
+          var os = db.transaction('s', 'readwrite').objectStore('s');
+          os.put({ id: now, kind: kind, box: box || null, spd: sp, lat: lp.lat || null, lon: lp.lon || null, blob: b });
+          var kr = os.getAllKeys(); kr.onsuccess = function () { var k = kr.result; for (var i = 0; i < k.length - 400; i++) os.delete(k[i]); };
+        });
+      }, 'image/jpeg', 0.75);
+    } catch (e) {}
+  }
+  function snapAll(cb) { snapOpen(function (db) { var r = db.transaction('s').objectStore('s').getAll(); r.onsuccess = function () { cb(r.result || []); }; }); }
+  setInterval(function () {
+    if (!S.setOpen || !$('snapN')) return;
+    snapOpen(function (db) { var r = db.transaction('s').objectStore('s').count(); r.onsuccess = function () { $('snapN').textContent = r.result; }; });
+  }, 2000);
+  document.addEventListener('click', function (e) {
+    var id = e.target && e.target.id;
+    if (id === 'snapSend') {
+      snapAll(function (a) {
+        if (!a.length) { toast('Chưa có ảnh nào'); return; }
+        a = a.slice(-30);
+        var files = a.map(function (s) { return new File([s.blob], 'bien_' + s.kind + '_' + new Date(s.id).toISOString().replace(/[:.]/g, '-').slice(0, 19) + '.jpg', { type: 'image/jpeg' }); });
+        if (navigator.canShare && navigator.canShare({ files: files })) navigator.share({ files: files, title: 'Ảnh biển báo Hoa Tiêu' }).catch(function () {});
+        else files.forEach(function (f, i) { setTimeout(function () { var u = URL.createObjectURL(f), el = document.createElement('a'); el.href = u; el.download = f.name; el.click(); setTimeout(function () { URL.revokeObjectURL(u); }, 3000); }, i * 300); });
+      });
+    } else if (id === 'snapDel') {
+      if (S.snapDelT && Date.now() - S.snapDelT < 5000) {
+        S.snapDelT = 0;
+        snapOpen(function (db) { db.transaction('s', 'readwrite').objectStore('s').clear(); $('snapN').textContent = '0'; toast('Đã xóa ảnh'); });
+      } else { S.snapDelT = Date.now(); toast('Bấm Xóa lần nữa để xóa hết ảnh'); }
+    }
+  });
+
   // ---------- Biển tốc độ ----------
   var SIGNV = [5, 10, 15, 20, 25, 30, 35, 40, 50, 60, 70, 80, 90, 100, 110, 120];
   var NOTSPEED = ['2T', '3T', '5T', '7T', '8T', '10T', '13T', '15T', '18T', '20T', '25T', '30T', '2,5T', '3,5m', '4,2m', '4,5m'];
@@ -969,13 +1027,14 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
       for (var yy = Math.round(y0 + h * 0.3); yy < y0 + h * 0.7; yy++) for (var xx = Math.round(x0 + w * 0.3); xx < x0 + w * 0.7; xx++) {
         var k = yy * SW + xx; tot++; if (mask[k]) red++; br += lum(d, k * 4);
       }
-      if (cfg.ovt !== 0 && tot && ovCheck(d, mask, x0, y0, w, h, night)) { S.ovV.push(now); found++; continue; }
+      if (cfg.ovt !== 0 && tot && ovCheck(d, mask, x0, y0, w, h, night)) { S.ovV.push(now); snap('camvuot', { x: x0 / SW, y: y0 / SH, w: w / SW, h: h / SH }); found++; continue; }
       if (!tot || red / tot > 0.15 || br / tot < (night ? 55 : 100)) continue;
       var nx = x0 / SW, ny = y0 / SH, skip = false;
       for (var q = 0; q < S.dets.length; q++) { var D = S.dets[q]; if (nx + w / SW > D.x && nx < D.x + D.w && ny + h / SH > D.y && ny < D.y + D.h) { skip = true; break; } }
       if (skip) continue;
       found++; S.sDbg.ring++;
       var v = readDigits(x0, y0, w, h, W / SW);
+      snap(v ? 'tocdo-' + v : 'vongdo', { x: nx, y: ny, w: w / SW, h: h / SH });
       if (v) { S.sDbg.ok++; S.sBox = { x: nx, y: ny, w: w / SW, h: h / SH, v: v, t: now }; S.sv.push({ v: v, t: now }); }
     }
     if (cfg.ovt !== 0 && (ovActive(now) || spdActive(now))) endScan(d, yM, now, night);
@@ -1049,6 +1108,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
       var ar = w / h, fb = cb / A;
       if (ar < 0.9 || ar > 2.4 || fb < 0.3 || fb > 0.85 || cr / A > 0.25) continue;
       hit = kdcCheck(d, m, x0, y0, w, h, night);
+      var kH = SW * vh() / vw(); snap(hit === 2 ? 'kdc-het' : hit ? 'kdc-vao' : 'kdc-gan', { x: x0 / SW, y: y0 / kH, w: w / SW, h: h / kH });
     }
     if (hit) S.kzV.push({ t: now, end: hit === 2 });
     while (S.kzV.length && now - S.kzV[0].t > 3000) S.kzV.shift();
@@ -1162,6 +1222,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
   function ovEnd(now, all) {
     var had = ovActive(now), hadSpd = all && spdActive(now);
     if (!had && !hadSpd) return;
+    snap(all ? 'hetmoilenh' : 'hetcamvuot', null);
     S.ovT = 0; clearTimeout(S.ovTm);
     var e = $('ovs'); if (e) e.style.display = 'none';
     if (all) {
