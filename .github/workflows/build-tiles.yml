@@ -1,0 +1,150 @@
+name: Kho du lieu duong
+on:
+  schedule:
+    - cron: '17 19 * * 0'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: build-tiles
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tao o du lieu duong tu OSM
+        run: |
+          cat > /tmp/build_tiles.py <<'PYEOF'
+          import json, math, os, sys, time, urllib.request, urllib.parse
+          TS = 0.02
+          LAT0, LAT1, LON0, LON1 = 9.14, 10.16, 105.54, 106.46
+          CH = 0.1
+          SERVERS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter',
+                     'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.private.coffee/api/interpreter']
+          HW = 'motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|road|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link'
+          NODE_KIND = {'crossing':'crossing','toll_booth':'toll','school':'school','kindergarten':'school','traffic_signals':'signals','stop':'stop',
+                       'give_way':'give_way','level_crossing':'railway','bump':'bump','hump':'bump','table':'bump','cushion':'bump'}
+          KEEP = set('bridge tunnel highway maxspeed maxspeed:hgv maxspeed:bus maxspeed:motorcycle name ref oneway lanes motor_vehicle motorcar access maxweight maxheight maxwidth width'.split())
+          OUT = sys.argv[1] if len(sys.argv) > 1 else 'tiles'
+
+          def query(bb):
+              return ('[out:json][timeout:180];way(%s)[highway~"^(%s)$"];out tags geom;' % (bb, HW) +
+                  'node(%s)[~"^(highway|railway|traffic_calming)$"~"^(traffic_signals|stop|give_way|level_crossing|crossing|bump|hump|table|cushion)$"];out;' % bb +
+                  'rel(%s)[type=restriction][restriction~"^(no_u_turn|no_left_turn|no_right_turn)$"];out tags center;' % bb +
+                  'node(%s)[barrier=toll_booth];out;' % bb +
+                  'nwr(%s)[amenity~"^(school|kindergarten)$"];out tags center;' % bb +
+                  'way(%s)[landuse~"^(residential|commercial|retail)$"];out geom;' % bb +
+                  'node(%s)[place~"^(city|town|suburb|quarter|neighbourhood|village)$"];out;' % bb)
+
+          def fetch(q):
+              data = urllib.parse.urlencode({'data': q}).encode()
+              for attempt in range(8):
+                  url = SERVERS[attempt % len(SERVERS)]
+                  try:
+                      req = urllib.request.Request(url, data=data, headers={'User-Agent': 'HoaTieu-tiles/1 (github jonytruonglam-maker/gofa-cam)'})
+                      with urllib.request.urlopen(req, timeout=200) as r:
+                          t = r.read().decode('utf-8')
+                      if not t.lstrip().startswith('{'):
+                          raise ValueError('busy')
+                      return json.loads(t)
+                  except Exception as e:
+                      print('  retry', attempt, url.split('/')[2], str(e)[:60], flush=True)
+                      time.sleep(5 + attempt * 5)
+              raise RuntimeError('overpass failed')
+
+          def key(lat, lon):
+              return '%d_%d' % (math.floor(lat / TS), math.floor(lon / TS))
+
+          def r5(x): return round(x, 5)
+
+          def seg_keys(g):
+              ks = set()
+              for i in range(0, len(g), 2):
+                  ks.add(key(g[i], g[i+1]))
+                  if i + 3 < len(g):
+                      a, b, c, d = g[i], g[i+1], g[i+2], g[i+3]
+                      n = int(max(abs(c-a), abs(d-b)) / 0.005)
+                      for s in range(1, n + 1):
+                          f = s / (n + 1); ks.add(key(a + (c-a)*f, b + (d-b)*f))
+              return ks
+
+          tiles = {}
+          def T(k): return tiles.setdefault(k, {'ways': [], 'pts': [], 'lu': [], 'pl': []})
+          seen_w, seen_p, seen_l, seen_pl = set(), set(), set(), set()
+
+          def process(els):
+              for e in els:
+                  tg = e.get('tags') or {}
+                  if e['type'] == 'node':
+                      k = NODE_KIND.get(tg.get('highway')) or NODE_KIND.get(tg.get('railway')) or NODE_KIND.get(tg.get('traffic_calming')) or NODE_KIND.get(tg.get('barrier')) or NODE_KIND.get(tg.get('amenity'))
+                      if k and ('n', e['id']) not in seen_p:
+                          seen_p.add(('n', e['id'])); T(key(e['lat'], e['lon']))['pts'].append({'k': k, 'lat': r5(e['lat']), 'lon': r5(e['lon'])})
+                      if tg.get('place') and e['id'] not in seen_pl:
+                          seen_pl.add(e['id']); T(key(e['lat'], e['lon']))['pl'].append({'k': tg['place'], 'lat': round(e['lat'], 4), 'lon': round(e['lon'], 4)})
+                  elif e['type'] == 'relation' and e.get('center') and tg.get('restriction'):
+                      if ('r', e['id']) not in seen_p:
+                          seen_p.add(('r', e['id'])); c = e['center']; T(key(c['lat'], c['lon']))['pts'].append({'k': tg['restriction'], 'lat': r5(c['lat']), 'lon': r5(c['lon'])})
+                  if e['type'] != 'node' and e.get('center') and NODE_KIND.get(tg.get('amenity')):
+                      if ('a', e['type'], e['id']) not in seen_p:
+                          seen_p.add(('a', e['type'], e['id'])); c = e['center']; T(key(c['lat'], c['lon']))['pts'].append({'k': 'school', 'lat': r5(c['lat']), 'lon': r5(c['lon'])})
+                  if e['type'] == 'way' and e.get('geometry') and tg.get('highway') and e['id'] not in seen_w:
+                      seen_w.add(e['id'])
+                      t2 = {k: v for k, v in tg.items() if k in KEEP or k.startswith('parking') or k.startswith('overtaking')}
+                      g = []
+                      for p in e['geometry']: g += [r5(p['lat']), r5(p['lon'])]
+                      for k in seg_keys(g): T(k)['ways'].append({'tg': t2, 'g': g})
+                  if e['type'] == 'way' and e.get('geometry') and tg.get('landuse') and e['id'] not in seen_l:
+                      seen_l.add(e['id']); G = e['geometry']; st = max(1, math.ceil(len(G) * 0.004)); g = []; a, b, c, d = 90, 180, -90, -180
+                      for i in range(0, len(G), st):
+                          y, x = r5(G[i]['lat']), r5(G[i]['lon']); g += [y, x]; a, b, c, d = min(a, y), min(b, x), max(c, y), max(d, x)
+                      for i in range(math.floor(a / TS), math.floor(c / TS) + 1):
+                          for j in range(math.floor(b / TS), math.floor(d / TS) + 1):
+                              tiles.setdefault('%d_%d' % (i, j), {'ways': [], 'pts': [], 'lu': [], 'pl': []})['lu'].append({'bb': [a, b, c, d], 'g': g})
+
+          def main(src=None):
+              if src:
+                  process(json.load(open(src))['elements'])
+              else:
+                  la = LAT0
+                  while la < LAT1 - 1e-9:
+                      lo = LON0
+                      while lo < LON1 - 1e-9:
+                          bb = '%.4f,%.4f,%.4f,%.4f' % (la, lo, min(la + CH, LAT1), min(lo + CH, LON1))
+                          print('chunk', bb, flush=True)
+                          process(fetch(query(bb)).get('elements', [])); time.sleep(2)
+                          lo += CH
+                      la += CH
+              os.makedirs(OUT, exist_ok=True)
+              i0, i1 = math.floor(LAT0 / TS), math.floor(LAT1 / TS); j0, j1 = math.floor(LON0 / TS), math.floor(LON1 / TS)
+              keys = []
+              for k, v in sorted(tiles.items()):
+                  i, j = map(int, k.split('_'))
+                  if not (i0 <= i < i1 and j0 <= j < j1) or not v['ways']: continue
+                  keys.append(k)
+                  s = json.dumps(v, ensure_ascii=False, separators=(',', ':'), sort_keys=True)
+                  p = os.path.join(OUT, k + '.json')
+                  if not os.path.exists(p) or open(p, encoding='utf-8').read() != s:
+                      open(p, 'w', encoding='utf-8').write(s)
+              for f in os.listdir(OUT):
+                  if f.endswith('.json') and f != 'index.json' and f[:-5] not in keys: os.remove(os.path.join(OUT, f))
+              idx = {'ts': TS, 'bbox': [LAT0, LON0, LAT1, LON1], 'keys': keys}
+              old = json.load(open(os.path.join(OUT, 'index.json'))) if os.path.exists(os.path.join(OUT, 'index.json')) else {}
+              if {k: v for k, v in old.items() if k != 'built'} != idx or not old:
+                  idx['built'] = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()); json.dump(idx, open(os.path.join(OUT, 'index.json'), 'w'), separators=(',', ':'))
+              print('tiles', len(keys), 'ways', len(seen_w))
+
+          if __name__ == '__main__':
+              main(os.environ.get('TILES_SRC'))
+
+          PYEOF
+          python3 /tmp/build_tiles.py tiles
+      - name: Luu len repo
+        run: |
+          git config user.name 'hoatieu-bot'
+          git config user.email 'hoatieu-bot@users.noreply.github.com'
+          git add -A tiles
+          if git diff --cached --quiet; then echo 'Khong doi'; exit 0; fi
+          git commit -m "Cap nhat kho du lieu duong $(date -u +%F)"
+          git push
