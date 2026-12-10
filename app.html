@@ -2007,7 +2007,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
   }
   function showList(items, header, footer){
     sItems = items;
-    const box = $('results');
+    const box = $('results'); box.dataset.k = 's';
     box.innerHTML = (header || '') + (items.length ? items.map((x,i)=>srRow(x, i, false)).join('')
       : `<div class="sr-msg">Không tìm thấy. Thử gõ tên khác hoặc thêm tên huyện, tỉnh.</div>`) + (footer || '');
     box.style.display = 'block';
@@ -2034,6 +2034,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
     sItems = sv.concat(r.map(x=>Object.assign({icon:'🕘'}, x)));
     const chips = `<div class="sr-chips">` +
       QUICK.map(c=>`<button class="sr-chip" data-quick="${c.k}">${c.icon} ${QSHORT[c.k] || c.label}</button>`).join('') + `</div>`;
+    $('results').dataset.k = 'q';
     $('results').innerHTML = chips +
       `<div class="sr-head" data-book="1"><span>Sổ địa điểm</span><span class="sr-more">${sv.length ? 'Mở cả sổ ›' : 'Mở sổ ›'}</span></div>` +
       (sv.length ? sv.map((x,i)=>srRow(x, i, !!x.bid)).join('')
@@ -2066,21 +2067,39 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
     const j = await (await fetch(url)).json();
     return j.map(x=>{ const parts = x.display_name.split(','); return {name:parts[0], sub:parts.slice(1,4).join(',').trim(), lat:+x.lat, lon:+x.lon}; });
   }
+  let ttsN = store.get('ttsN', {d:'', n:0});
+  async function tomtomSearch(v){
+    if (!trafficKey) return [];
+    const d = new Date().toDateString(); if (ttsN.d !== d) ttsN = {d:d, n:0};
+    if (ttsN.n >= 200) return [];
+    ttsN.n++; store.set('ttsN', ttsN);
+    const h = here();
+    const url = `https:\/\/api.tomtom.com/search/2/search/${encodeURIComponent(v)}.json?key=${trafficKey}&typeahead=true&limit=8&countrySet=VN&language=vi-VN&lat=${h.lat.toFixed(4)}&lon=${h.lon.toFixed(4)}`;
+    const j = await (await fetch(url)).json();
+    return (j.results || []).filter(x=>x.position).map(x=>{ const ad = x.address || {}; return {icon:'📍', name:(x.poi && x.poi.name) || ad.streetName || ad.municipality || ad.freeformAddress || v, sub:ad.freeformAddress || '', lat:x.position.lat, lon:x.position.lon}; });
+  }
+  function gmFoot(v){ return '<a class=sr-gm target=_blank href=https:\/\/www.google.com/maps/search/?api=1&query=' + encodeURIComponent(v) + '>🔍 Tìm “' + esc(v) + '” trên app Google Maps</a>'; }
+  function tmo(p, ms){ return Promise.race([p, new Promise(function(r){ setTimeout(function(){ r(null); }, ms); })]); }
   async function search(v){
     const seq = ++sSeq;
-    $('results').innerHTML = '<div style="color:var(--muted);cursor:default">Đang tìm “' + esc(v) + '”…</div>'; $('results').style.display = 'block';
-    const tmo = (p, ms)=>Promise.race([p, new Promise(r=>setTimeout(()=>r(null), ms))]);
-    const gp = v.length >= 3 ? googleGeo(v).catch(()=>[]) : Promise.resolve([]);
-    const pp = photon(v, seq).catch(()=>[]);
-    const gi = (await tmo(gp, 8000)) || [];
-    let items = (await tmo(pp, gi.length ? 1200 : 6000)) || [];
-    if (!items.length && !gi.length) items = (await tmo(nominatim(v).catch(()=>[]), 8000)) || [];
-    if (!items.length && !gi.length) items = (await tmo(pp, 20000)) || [];
-    if (seq !== sSeq) return; // đã gõ tiếp, bỏ kết quả cũ
-    
-    const bi = bookFind(v); 
-    items = bi.concat(gi.filter(x=>!bi.some(b=>dist(b, x) < 60)), items.filter(x=>!gi.some(g=>dist(g, x) < 80) && !bi.some(b=>dist(b, x) < 60)));
-    showList(items, '', `<a href="https:\/\/www.google.com/maps/search/?api=1&query=${encodeURIComponent(v)}" target="_blank" style="display:block;padding:12px 16px;color:var(--brand-strong);text-decoration:none;font-weight:600">🔍 Tìm “${esc(v)}” trên app Google Maps</a>`);
+    if ($('results').dataset.k !== 's' || $('results').style.display === 'none'){ $('results').innerHTML = '<div class=sr-msg>Đang tìm “' + esc(v) + '”…</div>'; $('results').style.display = 'block'; }
+    const bi = bookFind(v);
+    let tt = [], gi = [], ph = [];
+    function merge(){ const out = []; bi.concat(gi, tt, ph).forEach(x=>{ if (!out.some(o=>dist(o, x) < 80)) out.push(x); }); return out; }
+    function draw(fin){
+      if (seq !== sSeq) return;
+      const all = merge();
+      if (all.length || fin) showList(all, '', gmFoot(v));
+    }
+    const tp = tomtomSearch(v).catch(()=>[]).then(r=>{ tt = r || []; draw(false); });
+    const gp = (v.length >= 3 ? googleGeo(v).catch(()=>[]) : Promise.resolve([])).then(r=>{ gi = r || []; draw(false); });
+    const pp = photon(v, seq).catch(()=>[]).then(r=>{ ph = r || []; });
+    await tmo(Promise.all([tp, gp]), 8000);
+    if (!tt.length && !gi.length){
+      await tmo(pp, 5000);
+      if (!ph.length) ph = (await tmo(nominatim(v).catch(()=>[]), 8000)) || [];
+    }
+    draw(true);
   }
   async function searchNearby(c){
     const h = here(), seq = ++sSeq;
@@ -2127,7 +2146,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
     clearTimeout(sTimer); const v = $('q').value.trim();
     if (!v){ showQuick(); return; }
     if (v.length < 2) return;
-    sTimer = setTimeout(()=>search(v), 600);
+    sTimer = setTimeout(()=>search(v), 400);
   });
   $('q').addEventListener('keydown', e=>{ if (e.key === 'Enter'){ clearTimeout(sTimer); const v = $('q').value.trim(); if (v) search(v); } });
 
@@ -2158,6 +2177,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
   #results .sr-ed{flex:none;width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:var(--muted)}
   #results .sr-msg{padding:12px 16px;border:0;font-size:14px;color:var(--muted);cursor:default}
   #results .sr-tip{font-size:12px;padding-top:14px}
+  #results .sr-gm{display:block;padding:12px 16px;color:var(--brand-strong);text-decoration:none;font-weight:600}
   #searchbar .ic{background:var(--surface-2);color:var(--brand-strong)}
   #searchbar .ic svg{stroke:currentColor}
   #btnVoice{order:0;flex:none;width:48px;height:48px;border-radius:50%;border:0;display:flex;align-items:center;justify-content:center;background:var(--brand);color:var(--on-brand);cursor:pointer}
