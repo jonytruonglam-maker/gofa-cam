@@ -2007,7 +2007,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
   }
   function showList(items, header, footer){
     sItems = items;
-    const box = $('results');
+    const box = $('results'); box.dataset.k = 's';
     box.innerHTML = (header || '') + (items.length ? items.map((x,i)=>srRow(x, i, false)).join('')
       : `<div class="sr-msg">Không tìm thấy. Thử gõ tên khác hoặc thêm tên huyện, tỉnh.</div>`) + (footer || '');
     box.style.display = 'block';
@@ -2034,6 +2034,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
     sItems = sv.concat(r.map(x=>Object.assign({icon:'🕘'}, x)));
     const chips = `<div class="sr-chips">` +
       QUICK.map(c=>`<button class="sr-chip" data-quick="${c.k}">${c.icon} ${QSHORT[c.k] || c.label}</button>`).join('') + `</div>`;
+    $('results').dataset.k = 'q';
     $('results').innerHTML = chips +
       `<div class="sr-head" data-book="1"><span>Sổ địa điểm</span><span class="sr-more">${sv.length ? 'Mở cả sổ ›' : 'Mở sổ ›'}</span></div>` +
       (sv.length ? sv.map((x,i)=>srRow(x, i, !!x.bid)).join('')
@@ -2066,21 +2067,38 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
     const j = await (await fetch(url)).json();
     return j.map(x=>{ const parts = x.display_name.split(','); return {name:parts[0], sub:parts.slice(1,4).join(',').trim(), lat:+x.lat, lon:+x.lon}; });
   }
+  let ttsN = store.get('ttsN', {d:'', n:0});
+  async function tomtomSearch(v){
+    if (!trafficKey) return [];
+    const d = new Date().toDateString(); if (ttsN.d !== d) ttsN = {d:d, n:0};
+    if (ttsN.n >= 200) return [];
+    ttsN.n++; store.set('ttsN', ttsN);
+    const h = here();
+    const url = 'https:\/\/api.tomtom.com/search/2/search/' + encodeURIComponent(v) + '.json?key=' + trafficKey + '&typeahead=true&limit=8&countrySet=VN&language=vi-VN&lat=' + h.lat.toFixed(4) + '&lon=' + h.lon.toFixed(4);
+    const j = await (await fetch(url)).json();
+    return (j.results || []).filter(x=>x.position).map(x=>{ const ad = x.address || {}; return {icon:'📍', name:(x.poi && x.poi.name) || ad.streetName || ad.municipality || ad.freeformAddress || v, sub:ad.freeformAddress || '', lat:x.position.lat, lon:x.position.lon}; });
+  }
   async function search(v){
     const seq = ++sSeq;
+    if ($('results').dataset.k !== 's' || $('results').style.display === 'none'){
     $('results').innerHTML = '<div style="color:var(--muted);cursor:default">Đang tìm “' + esc(v) + '”…</div>'; $('results').style.display = 'block';
+    }
     const tmo = (p, ms)=>Promise.race([p, new Promise(r=>setTimeout(()=>r(null), ms))]);
-    const gp = v.length >= 3 ? googleGeo(v).catch(()=>[]) : Promise.resolve([]);
-    const pp = photon(v, seq).catch(()=>[]);
-    const gi = (await tmo(gp, 8000)) || [];
-    let items = (await tmo(pp, gi.length ? 1200 : 6000)) || [];
-    if (!items.length && !gi.length) items = (await tmo(nominatim(v).catch(()=>[]), 8000)) || [];
-    if (!items.length && !gi.length) items = (await tmo(pp, 20000)) || [];
-    if (seq !== sSeq) return; // đã gõ tiếp, bỏ kết quả cũ
-    
-    const bi = bookFind(v); 
-    items = bi.concat(gi.filter(x=>!bi.some(b=>dist(b, x) < 60)), items.filter(x=>!gi.some(g=>dist(g, x) < 80) && !bi.some(b=>dist(b, x) < 60)));
-    showList(items, '', `<a href="https:\/\/www.google.com/maps/search/?api=1&query=${encodeURIComponent(v)}" target="_blank" style="display:block;padding:12px 16px;color:var(--brand-strong);text-decoration:none;font-weight:600">🔍 Tìm “${esc(v)}” trên app Google Maps</a>`);
+    const foot = `<a href="https:\/\/www.google.com/maps/search/?api=1&query=${encodeURIComponent(v)}" target="_blank" style="display:block;padding:12px 16px;color:var(--brand-strong);text-decoration:none;font-weight:600">🔍 Tìm “${esc(v)}” trên app Google Maps</a>`;
+    const bi = bookFind(v);
+    let tt = [], gi = [], ph = [];
+    const merge = ()=>{ const out = []; bi.concat(gi, tt, ph).forEach(x=>{ if (!out.some(o=>dist(o, x) < 80)) out.push(x); }); return out; };
+    const draw = ()=>{ if (seq !== sSeq) return; const all = merge(); if (all.length) showList(all, '', foot); };
+    const tp = tomtomSearch(v).catch(()=>[]).then(r=>{ tt = r; draw(); });
+    const gp = (v.length >= 3 ? googleGeo(v).catch(()=>[]) : Promise.resolve([])).then(r=>{ gi = r; draw(); });
+    const pp = photon(v, seq).catch(()=>[]).then(r=>{ ph = r; });
+    await tmo(Promise.all([tp, gp]), 8000);
+    if (!tt.length && !gi.length){
+      await tmo(pp, 5000);
+      if (!ph.length) ph = (await tmo(nominatim(v).catch(()=>[]), 8000)) || [];
+    }
+    if (seq !== sSeq) return;
+    showList(merge(), '', foot);
   }
   async function searchNearby(c){
     const h = here(), seq = ++sSeq;
@@ -2127,11 +2145,11 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
     clearTimeout(sTimer); const v = $('q').value.trim();
     if (!v){ showQuick(); return; }
     if (v.length < 2) return;
-    sTimer = setTimeout(()=>search(v), 600);
+    sTimer = setTimeout(()=>search(v), 400);
   });
   $('q').addEventListener('keydown', e=>{ if (e.key === 'Enter'){ clearTimeout(sTimer); const v = $('q').value.trim(); if (v) search(v); } });
 
-  
+  // ---------- 🎙 Trợ lý giọng nói (v78) ----------
   const VA = {rec:null, on:false, auto:null, shut:null};
   const VA_MIC = `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="3" width="7" height="11" rx="3.5"/><path d="M3 11a6.5 6.5 0 0 0 13 0M9.5 17.5V21M6.5 21h6"/><path d="M19 2.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z" fill="currentColor" stroke-width="1.2"/></svg>`;
   const VA_HINTS = ['Tìm đường đến chợ Sóc Trăng', 'Trạm sạc gần nhất', 'Cây xăng gần đây', 'Về nhà', 'Xe tôi đỗ ở đâu', 'Dừng dẫn đường'];
@@ -2347,13 +2365,13 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
   map.on('click', ()=>{ $('results').style.display = 'none'; });
 
 
-  
+  // ---------- Sổ địa điểm (lưu trên máy + Google Sheet, trang "DiaDiem") ----------
   const GROUPS = {home:{i:'🏠', n:'Nhà'}, work:{i:'🏢', n:'Công việc'}, client:{i:'👤', n:'Khách hàng'}, ev:{i:'⚡', n:'Trạm sạc'}, park:{i:'🅿️', n:'Chỗ đỗ xe'}, other:{i:'⭐', n:'Khác'}};
   let book = store.get('book', []), bookGrp = 'all', plEditing = null, plDelArm = 0;
   const remindT = {}, parkState = {odo0:trip.dist, stillSince:0, stillPos:null};
   const normTxt = s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd');
   const saveBook = ()=> store.set('book', book);
-  
+  // chuyển danh sách ⭐ cũ sang sổ (1 lần)
   if (!store.get('bookMig', 0)){
     store.get('saved', []).forEach((x, k)=>{ if (!book.some(b=>dist(b, x) < 30)) book.push({id:'B' + Date.now().toString(36) + k, name:x.name || 'Địa điểm', grp:'other', lat:+x.lat, lon:+x.lon, note:'', remind:'', pin:0, t:Date.now(), pending:1}); });
     saveBook(); store.set('bookMig', 1);
@@ -2378,7 +2396,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
     const q = store.get('bookDelQ', []); q.push(id); store.set('bookDelQ', q);
     bookFlushDel();
   }
-  
+  // lấy sổ từ Sheet (đổi máy, xóa dữ liệu vẫn còn); chỗ chưa gửi được thì gửi lại
   function bookLoad(){
     if (!hasServer) return;
     bookFlushDel();
@@ -2776,9 +2794,9 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
     $('evState').textContent = 'Đang tìm trạm sạc trong bán kính 30 km…';
     renderEv();
     const q = `[out:json][timeout:30];nwr(around:30000,${c.lat},${c.lon})[amenity=charging_station];out center tags;`;
-    // 1) Trạm VinFast DC từ bản đồ My Maps (qua máy chủ Apps Script)
+    
     const vfP = hasServer ? server('getVfStations', c.lat, c.lon, 30).catch(()=>null) : Promise.resolve(null);
-    // 2) Trạm từ OpenStreetMap
+    
     const osmP = overpass(q, 35000).catch(()=>null);
     const [vf, j] = await Promise.all([vfP, osmP]);
     const list = [];
@@ -2787,13 +2805,13 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
       const t = e.tags||{}, la = e.lat != null ? e.lat : (e.center && e.center.lat), lo = e.lon != null ? e.lon : (e.center && e.center.lon);
       if (la == null) return;
       const p = {lat:la, lon:lo};
-      if (list.some(s=>s.src === 'mymaps' && dist(s, p) < 80)) return; // trùng trạm đã có
+      if (list.some(s=>s.src === 'mymaps' && dist(s, p) < 80)) return; 
       const isV = isVf(t);
       list.push({lat:la, lon:lo, vf:isV, src:'osm', name: t.name || (isV ? 'Trạm sạc VinFast' : 'Trạm sạc xe điện'),
         addr: [t['addr:housenumber'], t['addr:street'], t['addr:city']].filter(Boolean).join(' '),
         sock: socketText(t), hours: t.opening_hours || '', d: dist(c, p)});
     });
-    // không có trạm VinFast trong 30 km: tìm trạm VinFast xa hơn (100 km)
+    
     let far = false;
     if (!list.some(s=>s.vf) && hasServer){
       const vf2 = await server('getVfStations', c.lat, c.lon, 100).catch(()=>null);
@@ -2818,9 +2836,9 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
         ? `Có ${evStations.length} trạm, trong đó ${nVf} trạm VinFast / V-GREEN.`
         : 'Không có trạm sạc nào trong 30 km. Bấm nút Google Maps để tìm xa hơn.';
   }
-  // khoảng cách dễ đọc: dưới 1 km ghi mét, dưới 10 km lấy 1 số lẻ
+  
   function evKm(d){ return d < 1000 ? {n:Math.max(10, Math.round(d/10)*10), u:'m'} : {n:(d/1000).toFixed(d < 10000 ? 1 : 0).replace('.', ','), u:'km'}; }
-  // tách "Cổng sạc: ..." khỏi địa chỉ (dữ liệu bản đồ trạm VinFast ghi chung 1 dòng)
+  
   function evSplit(addr){
     const t = String(addr || ''), i = t.search(/c[ổo]ng s[ạa]c\s{0,3}:/i);
     return i < 0 ? {addr:t.trim(), ports:''} : {addr:t.slice(0, i).replace(/[\s,.;·-]+$/, '').trim(), ports:t.slice(i).replace(/^c[ổo]ng s[ạa]c\s{0,3}:\s{0,3}/i, '').replace(/\s{0,3}Th[ờo]i( g.{0,200})?$/i, '').trim()};
@@ -2868,10 +2886,10 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
       if (!lastEvQ || dist(lastEvQ, c) > 5000) loadEv(); else renderEv();
     } else map.removeLayer(evLayer);
   };
-  $('evOnlyVf').checked = cfg.evOnlyVf !== false; 
+  $('evOnlyVf').checked = cfg.evOnlyVf !== false; // mặc định chỉ hiện VinFast / V-GREEN
   $('evOnlyVf').onchange = ()=>{ cfg.evOnlyVf = $('evOnlyVf').checked; saveCfg(); if (evStations.length) evMsg(); renderEv(); };
 
-  
+  // ---------- SOS ----------
   function sosText(){
     const t = new Date().toLocaleTimeString('vi-VN', {hour:'2-digit', minute:'2-digit'});
     if (!last) return 'SOS! Tôi cần giúp đỡ. (Chưa lấy được vị trí GPS)';
@@ -2896,7 +2914,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
     if (ph) window.open('https:\/\/zalo.me/' + ph, '_blank');
   };
 
-  
+  // ---------- 🏙 Bản đồ 3D khi dẫn đường (MapLibre + OpenFreeMap, miễn phí, không khóa) – v64 ----------
   var M3V = '5.24.1';
   var M3 = {map:null, on:false, ready:false, loading:null, car:null, style:'', fail:0, t:0, route:null, turn:null, zOff:0, pz:null};
   function m3Zoom(d){ M3.zOff = Math.max(-4, Math.min(3, (M3.zOff || 0) + d)); if (last) m3Follow(m3CarPos(), false); }
@@ -3022,8 +3040,8 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
     var el = $('map3d'); if (el) el.style.display = 'none';
   }
 
-  
-  
+  // ---------- Dẫn đường trong app ----------
+  // Tuyến đường từ OSRM (dữ liệu OpenStreetMap), hỏi song song 2 máy chủ
   const ROUTERS = ['https:\/\/router.project-osrm.org/route/v1/driving/', 'https:\/\/routing.openstreetmap.de/routed-car/route/v1/driving/'];
   let nav = null, routeLine = null, routeCasing = null;
   function navBtn(lat, lon, name){
@@ -3165,7 +3183,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
     $('searchbar').style.display = on ? 'none' : 'flex';
     $('results').style.display = 'none';
   }
-  
+  // ---------- 🚦 Kẹt xe theo Google: thời gian có kẹt so với bình thường – v55 ----------
   function trDelay(r){ return r && r.traffic != null && r.durNorm ? Math.round((r.traffic - r.durNorm) / 60) : null; }
   function trHtml(r){ const d = trDelay(r); if (d == null) return '';
     return d >= 3 ? '<span style="color:var(--danger-text);font-weight:700">🔴 Đang kẹt xe: chậm hơn bình thường ' + d + ' phút</span>'
@@ -3223,7 +3241,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
       drawRoute(); navUpdate(last, true); laneFill(nav);
     }catch(e){}
   }
-  
+  // ---------- v58: làn đường, mũi tên rẽ trên bản đồ, nơi đến bên nào ----------
   const LANG = {'sharp left':-135, 'left':-90, 'slight left':-45, 'straight':0, 'none':0, 'slight right':45, 'right':90, 'sharp right':135};
   function osrmLanes(s){
     const x = s.intersections && s.intersections[0], ls = x && x.lanes;
@@ -3245,7 +3263,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
     if (f >= v.length/2) return n === 1 && l === v.length-1 && v.length > 2 ? 'đi làn ngoài cùng bên phải' : 'đi làn bên phải';
     return '';
   }
-  
+  // Google không có dữ liệu làn → hỏi thêm OSRM 1 lần, ghép làn theo vị trí ngã rẽ (cách < 40 m)
   async function laneFill(n){
     if (!n || n.src !== 'google' || n.lanesTried) return; n.lanesTried = 1;
     try{
@@ -3296,7 +3314,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
     ]).addTo(map);
     m3Turn(ll, tri);
   }
-  
+  // Vệt xanh mất dần phía sau xe (giống Google Maps) + đặt mũi tên xe đúng trên tuyến
   function trimRoute(n, p, a, b, bd){
     if (!routeLine || !routeCasing || !a || !b) return;
     const k = Math.cos(a.lat*Math.PI/180);
@@ -3313,13 +3331,13 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
   }
   function navUpdate(p, silentFirst){
     const n = nav; if (!n) return;
-    
+    // vị trí xe trên tuyến
     let bi = n.ptIdx, bd = 1e9;
     for (let i=Math.max(0, n.ptIdx-5); i<Math.min(n.pts.length-1, n.ptIdx+400); i++){
       const d = distToSeg(p, n.pts[i], n.pts[i+1]); if (d < bd){ bd = d; bi = i; }
     }
     if (n.pts.length < 2) bd = dist(p, n.pts[0]);
-    
+    // đi lệch tuyến > 50 m liên tục 3 lần → tìm đường mới
     if (bd > 50){ n.off++; if (n.off >= 3 && Date.now() - n.lastReroute > 12000){ reroute(); return; } }
     else { n.off = 0; n.ptIdx = bi; }
     const a = n.pts[n.ptIdx], b = n.pts[Math.min(n.ptIdx+1, n.pts.length-1)];
@@ -3330,15 +3348,15 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
     const st = n.steps[Math.min(n.stepIdx, n.steps.length-1)];
     const dNext = Math.max(0, n.cum[st.idx] - along);
     const remain = Math.max(0, n.total - along);
-    
+    // nơi đến có trong sổ và có ghi chú: còn ~250 m thì đọc ghi chú
     if (n.noteB === undefined){ const b = bookNear(n.dest, 60); n.noteB = b && b.note ? b : null; }
     if (n.noteB && !n.noteSaid && remain < 250){ n.noteSaid = 1; say('Sắp tới ' + n.noteB.name + '. ' + n.noteB.note); toast('📒 ' + n.noteB.note, 8000); }
-    
+    // đến nơi
     if (dist(p, n.dest) < 35 || (st.type === 'arrive' && dNext < 25)){
       say('Bạn đã đến nơi' + (n.dest.name ? ', ' + n.dest.name : ''));
       toast('🏁 Đã đến nơi', 4000); stopNav(); return;
     }
-    
+    // đọc hướng rẽ: xa – gần – ngay
     const ths = p.spd > 16 ? [1000, 400, 70] : [500, 150, 35];
     if (!silentFirst){
       for (const th of ths){
@@ -3357,8 +3375,8 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
         if (n.stepIdx > 1 || along > 50) say('Đi tiếp ' + fmtDistSay(dNext));
       }
     } else ths.forEach(t=>{ if (dNext > t) return; n.spoken[n.stepIdx + '@' + t] = 1; });
-    if (n.src === 'google' && Date.now() - (n.trT || 0) > 300000) trCheck(); 
-    
+    if (n.src === 'google' && Date.now() - (n.trT || 0) > 300000) trCheck(); // 5 phút hỏi Google 1 lần
+    // giao diện
     $('navArrow').innerHTML = arrowSvg(st);
     $('navDist').textContent = fmtDist(dNext);
     $('navText').textContent = cap(stepText(st));
@@ -3377,7 +3395,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
     $('navRemain').textContent = fmtDist(remain) + ' · đến lúc ' + new Date(Date.now() + remT*1000).toLocaleTimeString('vi-VN', {hour:'2-digit', minute:'2-digit'}) + (trN >= 3 ? ' · 🔴 kẹt +' + trN + ' phút' : '');
     m3Follow(m3CarPos());
   }
-  
+  // Xem tuyến: vẽ đường, hiện thời gian + km, nút Bắt đầu (giống Google Maps)
   let rc = null;
   function rcHide(){
     $('routeCard').style.display = 'none'; rc = null; clearAlts();
@@ -3389,8 +3407,8 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
       $('searchbar').style.display = 'flex';
     }
   }
-  
-  function evRange(){ const n = +cfg.evRange; return n >= 50 && n <= 600 ? n : 170; } 
+  // ---------- v58: tuyến khác (giống Google Maps), pin + trạm sạc dọc đường ----------
+  function evRange(){ const n = +cfg.evRange; return n >= 50 && n <= 600 ? n : 170; } // km mỗi lần sạc đầy (chỉnh trong Cài đặt, mặc định 170 cho VF3)
   let altLayers = [], evRouteLayer = null;
   function clearAlts(){ altLayers.forEach(l=>map.removeLayer(l)); altLayers = []; }
   function farPt(a, b){
@@ -3534,10 +3552,10 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
     if (k === 'bat'){ batPick = !batPick; rcRender(cur); return; }
     if (k === 'batv'){ batPick = false; setBat(+b.dataset.v); return; }
     if (k === 'start'){
-      
+      // tuyến vừa xem còn mới (< 2 phút) thì dùng luôn, khỏi hỏi lại
       const pre = cur.r && Date.now() - cur.t < 120000 ? cur.r : null;
       $('routeCard').style.display = 'none'; rc = null;
-      $('searchbar').style.display = 'flex'; 
+      $('searchbar').style.display = 'flex'; // dẫn đường bắt đầu thì tự ẩn lại
       startNav(cur.dest, pre);
     }
   };
@@ -3547,13 +3565,13 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
     routeCard({lat:+lat, lon:+lon, name:decodeURIComponent(name||'')});
   };
   $('navStop').onclick = ()=>{ stopNav(); toast('Đã thoát dẫn đường', 1500); };
-  
+  // v59: khi dẫn đường tự ẩn 2 cột nút cho rộng bản đồ (giống Google Maps); chạm bản đồ thì hiện lại 6 giây
   let barsT = 0;
   function showBars(){ if (!nav) return; document.body.classList.add('barsOn'); clearTimeout(barsT); barsT = setTimeout(()=>document.body.classList.remove('barsOn'), 6000); }
   ['map', 'leftbar', 'rightbar'].forEach(id=>{ const el = $(id); if (el) el.addEventListener('pointerdown', showBars); });
   $('navGmaps').onclick = ()=>{ if (nav) window.open(gmapsNav(nav.dest.lat, nav.dest.lon), '_blank'); };
 
-  
+  // ---------- Chạy thử tuyến: đi "ảo" dọc đường, tải trước tốc độ từng đoạn (nhớ 30 ngày) ----------
   let pv = null, pvLayer = null;
   const sleep = ms => new Promise(r=>setTimeout(r, ms));
   function bestWayAt(p, hd){
@@ -3586,7 +3604,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
     }
     return n >= 10;
   }
-  
+  // hỏi TomTom cho 1 điểm (dùng chung bộ nhớ đệm với lúc chạy thật); trả {v, net}
   async function ttAsk(p, w, hd){
     const k = ttKeyOf(p, w, hd), c = ttCache[k];
     if (ttFresh(c)) return {v:c.v || 0, net:false};
@@ -3623,14 +3641,14 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
     pvState((last ? '' : 'Chưa có GPS – chạy thử từ giữa bản đồ. ') + 'Đang tìm đường…');
     let r; try{ r = await getRoute(from, dest, null); }
     catch(e){ pvState('Không tìm được đường (máy chủ bận). Thử lại sau.'); me.running = false; return; }
-    
+    // điểm "xe ảo" mỗi 150 m dọc tuyến
     const S = []; let next = 0;
     for (let i=1; i<r.pts.length; i++){
       const A = r.pts[i-1], B = r.pts[i], seg = r.cum[i] - r.cum[i-1]; if (seg <= 0) continue;
       while (next <= r.cum[i]){ const f = (next - r.cum[i-1]) / seg; S.push({lat:A.lat + (B.lat-A.lat)*f, lon:A.lon + (B.lon-A.lon)*f, hd:bearing(A, B), km:next/1000}); next += 150; }
     }
     const totalKm = (r.total/1000).toFixed(0);
-    
+    // 1) tải bản đồ đường các ô dọc tuyến (3 ô một lượt)
     const tk = []; const seenT = {};
     S.forEach(s=>{ const k = tileKey(s.lat, s.lon); if (!seenT[k]){ seenT[k] = 1; tk.push(s); } });
     for (let i=0; i<tk.length && !me.stop; i+=3){
@@ -3672,7 +3690,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
         }
       }catch(e){}
     }
-    
+    // 3) gộp thành từng đoạn
     const rows = [];
     S.forEach((s, i)=>{
       if (!s.src) return;
@@ -3681,7 +3699,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
       else rows.push({name:s.name, v:s.v, src:s.src, tt:s.tt, here:s.here, from:s.km, to:s.km, pts:[s]});
     });
     rows.forEach(x=>x.to = Math.min(r.total/1000, x.to + .15));
-    
+    // vẽ tuyến theo màu nguồn số liệu
     if (pvLayer) map.removeLayer(pvLayer);
     pvLayer = L.layerGroup().addTo(map);
     rows.forEach(x=>{ if (x.pts.length) L.polyline(x.pts.map(p=>[p.lat, p.lon]), {color:hereOk ? cmpColor(x) : PV_COLOR[x.src], weight:6, opacity:.9, interactive:false}).addTo(pvLayer); });
@@ -3739,7 +3757,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
   }
   document.addEventListener('visibilitychange', ()=>{ if (document.visibilityState==='visible' && cfg.wake) keepAwake(); });
 
-  
+  // ---------- Khách nuôi tôm (Thịnh Phước + Tín Đạt) – v31 ----------
   const KH_MOCS = [7, 15, 30, 60], KH_STALE = 30;
   let khach = store.get('khach', []), khKey = store.get('khKey', ''), khTab = 'care', khAt = 0, khLinking = null, khOpenKey = null;
   const khLayer = L.layerGroup();
@@ -3940,7 +3958,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
     document.querySelectorAll('.sheet').forEach(s=>s.classList.remove('show'));
     renderKhach(); $('sheetKhach').classList.add('show'); loadKhach(false);
   };
-  
+  // Chạy ngang ao khách đã ghim (≤ 1 km): nhắc hỏi thăm / chào hàng, mỗi khách 1 lần/ngày
   let khTickAt = 0;
   function khTick(p){
     const now = Date.now(); if (!khach.length || now - khTickAt < 15000) return; khTickAt = now;
@@ -3962,7 +3980,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
   }
   if (khKey){ drawKhach(); setTimeout(()=>loadKhach(false), 4000); }
 
-  
+  // ---------- Ghi chi tiêu + Mua hàng Tín Đạt – v32 ----------
   const CHI_MUC = ['Xăng / sạc xe', 'Mua hàng', 'Nhập hàng Tín Đạt', 'Ăn uống', 'Sửa xe / bảo dưỡng', 'Phí đường / gửi xe', 'Gia đình', 'Chị Tiêu KD', 'Trả lãi', 'MA', 'Khác'];
   const fmtVnd = v=> Math.round(+v || 0).toLocaleString('vi-VN');
   let chiMuc = store.get('chiMuc', 'Xăng / sạc xe'), chiPhoto = '', mua = store.get('mua', null), muaAt = 0, muaTab = 'can', nnDraft = null, nnPhoto = '';
@@ -3977,7 +3995,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
     });
   }
   const needKey = ()=>{ if (khKey) return false; toast('Mở nút 🦐 Khách nuôi tôm để nhập mã riêng trước', 3500); return true; };
-  
+  // nơi đang đứng: nhà cung cấp đã ghim / sổ địa điểm / tên đường
   function noiHienTai(){
     if (!last) return '';
     const ncc = mua && (mua.nccs || []).find(n=>n.lat && dist(last, n) < 150);
@@ -3986,7 +4004,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
     if (b) return b.name;
     return roadName || '';
   }
-  
+  // ---- 💸 Ghi chi ----
   function renderChiMuc(){
     $('chiMuc').innerHTML = CHI_MUC.map(m=>`<button class="btn ${m === chiMuc ? '' : 'ghost'}" data-cm="${esc(m)}" style="padding:7px 10px;font-size:13px">${esc(m)}</button>`).join('');
   }
@@ -4031,7 +4049,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
     }catch(err){ toast('Lỗi: ' + String(err && err.message || err).slice(0, 100), 4000); }
     b.disabled = false; b.textContent = 'Lưu vào sổ chi tiêu';
   };
-  
+  // ---- 🛒 Cần mua + phiếu nhập nháp ----
   async function loadMua(force){
     if (!khKey || !hasServer) return;
     if (!force && mua && Date.now() - muaAt < 600000) return;
@@ -4046,7 +4064,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
     nnAutoNcc();
     nnPhoto = ''; muaTab = 'nhap'; renderMua();
   }
-  
+  // tự điền nhà cung cấp: 1) NCC đã ghim trong 300 m quanh xe  2) NCC lần nhập gần nhất của các món trong phiếu
   function nnAutoNcc(){
     if (!nnDraft || nnDraft.ncc || !mua) return;
     let pick = null;
@@ -4059,7 +4077,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
     }
     if (pick){ nnDraft.ncc = pick.ma; nnDraft.nccTen = pick.ten; }
   }
-  
+  // phiếu nhập theo nhà cung cấp: liệt kê hàng thường lấy ở NCC đang chọn (v33)
   const nnSrcPrice = (p, ncc)=>{ const s = (p.src || []).find(x=>x.ncc === ncc); return s ? s.gia : 0; };
   function nnSupList(){
     if (!nnDraft || !nnDraft.ncc || !mua) return '';
@@ -4072,7 +4090,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
       '<div style="max-height:230px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:0 8px;margin-bottom:10px">' +
       list.map(([p, i, s])=>'<div data-np="' + i + '" style="display:flex;gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line);cursor:pointer;font-size:13.5px"><span style="flex:1;min-width:0">➕ ' + esc(p.ten) + (p.can ? ' <b style="color:var(--warn-text)">cần ~' + p.can + '</b>' : '') + '</span><span style="color:var(--muted);font-size:12px;white-space:nowrap">tồn ' + p.ton + ' · ' + fmtVnd(s.gia) + ' (' + khFmt(s.d) + ')</span></div>').join('') + '</div>';
   }
-  
+  // mỗi món tự mang nhà cung cấp: NCC đang xem (nếu món có lấy ở đó) > NCC lần nhập gần nhất (v35)
   function nnItem(p, sl, prefer){
     const src = (p.src || []).filter(s=>s.ncc);
     const s = (prefer && src.find(x=>x.ncc === prefer)) || (nnDraft && nnDraft.ncc && src.find(x=>x.ncc === nnDraft.ncc)) || src[0] || null;
@@ -4105,7 +4123,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
       }).join('') || `<div style="color:var(--muted);padding:14px 0">Kho chưa có món nào sắp hết. 👍</div>`;
       return;
     }
-    
+    // phiếu nháp
     if (!nnDraft) nnNew(null, []);
     const ncOpts = `<option value="">-- Chọn nhà cung cấp --</option>` + (mua.nccs || []).map(n=>`<option value="${esc(n.ma)}" ${n.ma === nnDraft.ncc ? 'selected' : ''}>${esc(n.ten)}</option>`).join('');
     let tong = 0; nnDraft.items.forEach(x=>tong += (+x.sl || 0) * (+x.gia || 0));
@@ -4119,807 +4137,8 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
         `<button class="btn ghost" data-nx="${i}" style="padding:6px 9px">×</button></div>`).join('') : `<div style="color:var(--muted);font-size:13px;padding:6px 0">Chưa có hàng.</div>`) +
       `<div style="text-align:right;margin:8px 0">Tổng: <b id="nnTong">${fmtVnd(tong)} đ</b></div>` +
       `<input id="nnNote" maxlength="200" placeholder="Ghi chú (VD: hóa đơn giấy số…)" value="${esc(nnDraft.note || '')}" style="${khInp}">` +
-      `<label class="btn ghost" style="display:block;text-align:center;padding:10px;margin-bottom:8px">📷 Ảnh hóa đơn nhập <input id="nnAnh" type="file" accept="image/*" style="display:none"></label><div id="nnAnhTxt" style="font-size:12.5px;color:var(--muted);margin-bottom:8px">${nnPhoto ? '📷 Đã có ảnh' : ''}</div>` +
-      `<div class="row" style="font-size:14px">Đã trả tiền ngay (ghi vào sổ chi tiêu) <input id="nnPaid" type="checkbox" ${nnDraft.paid ? 'checked' : ''}></div>` +
-      `<div class="row" style="font-size:14px">Cập nhật giá vốn theo giá nhập mới <input id="nnVon" type="checkbox" checked></div><button class="btn" id="nnSaveReal" style="width:100%;padding:13px;font-size:16px">✅ Lưu phiếu nhập (cập nhật kho)</button><button class="btn ghost" id="nnSave" style="width:100%;padding:9px;font-size:13px;margin-top:8px">Lưu nháp (duyệt sau trong app Tín Đạt)</button>` +
-      `<div style="font-size:12px;color:var(--muted);margin-top:8px">Lưu phiếu nhập: ghi thẳng vào Tín Đạt, mỗi nhà cung cấp một phiếu, tồn kho cập nhật ngay. Bỏ tick "Đã trả tiền ngay" nếu còn nợ nhà cung cấp. Đổi nhà cung cấp của món nào thì app nhớ cho lần sau.</div>`;
-  }
-  $('muaTabs').onclick = e=>{ const t = e.target.closest('[data-mt]'); if (!t) return; muaTab = t.dataset.mt; renderMua(); };
-  $('muaBody').addEventListener('click', async e=>{
-    const g0 = e.target.closest('[data-mg]');
-    if (g0){
-      const g = mua.groups[+g0.dataset.i]; if (!g) return;
-      const k = g0.dataset.mg;
-      if (k === 'nhap') nnNew(g.ma ? {ma:g.ma, ten:g.ten} : null, g.items);
-      else if (k === 'go'){ $('sheetMua').classList.remove('show'); routeCard({lat:g.lat, lon:g.lon, name:g.ten}); }
-      else if (k === 'pin'){
-        if (!last){ toast('Chưa có vị trí GPS', 2000); return; }
-        try{ await server('pinKhach', khKey, 'NCC:' + g.ma, last.lat, last.lon); toast('📍 Đã ghim ' + g.ten, 2000); loadMua(true); }
-        catch(err){ toast('Lỗi: ' + String(err && err.message || err).slice(0, 100), 3500); }
-      }
-      return;
-    }
-    if (e.target.closest('[data-nall]')){ (mua.products || []).forEach(p=>{ if (!p.can || !(p.src || []).some(s=>s.ncc === nnDraft.ncc) || nnDraft.items.some(i=>i.ma === p.ma)) return; nnDraft.items.push(nnItem(p, p.can)); }); renderMua(); return; }
-    const r = e.target.closest('[data-np]');
-    if (r){ const p = mua.products[+r.dataset.np]; const x = nnDraft.items.find(i=>i.ma === p.ma); if (x) x.sl++; else nnDraft.items.push(nnItem(p, p.can || 1)); renderMua(); return; }
-    const xx = e.target.closest('[data-nx]'); if (xx){ nnDraft.items.splice(+xx.dataset.nx, 1); renderMua(); return; }
-    if (e.target.id === 'nnSaveReal'){
-      if (!nnDraft.items.length){ toast('Phiếu chưa có hàng', 2000); return; }
-      const miss = nnDraft.items.filter(x=>!x.ncc).length;
-      if (miss){ toast('Còn ' + miss + ' món chưa chọn nhà cung cấp (ô màu cam) – chọn 1 lần, app sẽ nhớ', 4000); return; }
-      nnDraft.note = $('nnNote').value.trim(); nnDraft.paid = $('nnPaid').checked;
-      const grs = {}; nnDraft.items.forEach(x=>{ (grs[x.ncc] = grs[x.ncc] || {ncc:x.ncc, nccTen:x.nccTen, items:[]}).items.push({ma:x.ma, ten:x.ten, sl:x.sl, gia:x.gia}); });
-      const b = e.target; b.disabled = true; b.textContent = 'Đang lưu phiếu nhập…';
-      try{
-        const r = await server('addNhapThat', khKey, {groups:Object.values(grs), note:nnDraft.note, paid:nnDraft.paid, capNhatVon:$('nnVon').checked, photo:nnPhoto, lat:last ? last.lat : '', lon:last ? last.lon : ''});
-        toast('✅ Đã lưu ' + r.length + ' phiếu nhập: ' + r.map(x=>x.ten + ' ' + fmtVnd(x.tong) + 'đ' + (x.no > 0 ? ' (ghi nợ)' : '')).join(', '), 5500);
-        nnDraft = null; nnPhoto = ''; muaTab = 'can'; loadMua(true);
-      }catch(err){ b.disabled = false; b.textContent = '✅ Lưu phiếu nhập (cập nhật kho)'; toast('Lỗi: ' + String(err && err.message || err).slice(0, 120), 5000); }
-      return;
-    }
-    if (e.target.id === 'nnSave'){
-      if (!nnDraft.items.length){ toast('Phiếu chưa có hàng', 2000); return; }
-      nnDraft.note = $('nnNote').value.trim(); nnDraft.paid = $('nnPaid').checked;
-      const groups = {};
-      nnDraft.items.forEach(x=>{ const k = x.ncc || ''; (groups[k] = groups[k] || {ncc:k, nccTen:k ? (x.nccTen || ((mua.nccs || []).find(n=>n.ma === k) || {}).ten || k) : '', items:[]}).items.push(x); });
-      const b = e.target; b.disabled = true; b.textContent = 'Đang lưu…';
-      try{
-        let anh = '', tong = 0; const names = [];
-        for (const gr of Object.values(groups)){
-          const r2 = await server('addNhapNhap', khKey, {ncc:gr.ncc, nccTen:gr.nccTen, items:gr.items.map(x=>({ma:x.ma, ten:x.ten, sl:x.sl, gia:x.gia})), note:nnDraft.note, paid:nnDraft.paid, photo:anh ? '' : nnPhoto, anhUrl:anh, lat:last ? last.lat : '', lon:last ? last.lon : ''});
-          anh = anh || r2.anh || ''; tong += r2.tong; names.push(gr.nccTen || 'chưa rõ NCC');
-        }
-        toast('📝 Đã lưu ' + names.length + ' phiếu nháp: ' + names.join(', ') + ' · ' + fmtVnd(tong) + ' đ' + (nnDraft.paid ? ' (đã ghi sổ chi)' : ''), 4500);
-        nnDraft = null; nnPhoto = ''; muaTab = 'can'; loadMua(true);
-      }catch(err){ b.disabled = false; b.textContent = 'Lưu phiếu nháp'; toast('Lỗi: ' + String(err && err.message || err).slice(0, 100), 4000); }
-    }
-  });
-  $('muaBody').addEventListener('input', e=>{
-    const t = e.target;
-    if (t.id === 'nnQ'){
-      const q = normTxt(t.value).trim(), res = $('nnRes');
-      if (!q){ res.innerHTML = ''; return; }
-      res.innerHTML = (mua.products || []).map((p, i)=>[p, i]).filter(([p])=>normTxt(p.ten + ' ' + p.ma).includes(q)).slice(0, 8)
-        .map(([p, i])=>`<div data-np="${i}" style="padding:8px 4px;border-bottom:1px solid var(--line);cursor:pointer;font-size:13.5px">➕ ${esc(p.ten)} <span style="color:var(--muted)">· tồn ${p.ton}${p.gia ? ' · giá nhập ' + fmtVnd(p.gia) : ''}${(p.src || []).length ? '<br><span style="font-size:12px">🏪 ' + p.src.slice(0, 3).map(s=>esc(s.ten) + ' ' + fmtVnd(s.gia) + ' (' + khFmt(s.d) + (s.n > 1 ? ', ' + s.n + ' lần' : '') + ')').join(' · ') + '</span>' : ''}</span></div>`).join('') || '<div style="color:var(--muted);font-size:13px">Không thấy hàng.</div>';
-      return;
-    }
-    if (t.id === 'nnNote'){ nnDraft.note = t.value; return; }
-    if (t.dataset.nq != null){ nnDraft.items[+t.dataset.nq].sl = +String(t.value).replace(/\D/g, '') || 0; }
-    else if (t.dataset.ng != null){ const d = String(t.value).replace(/\D/g, ''); nnDraft.items[+t.dataset.ng].gia = +d || 0; t.value = d ? fmtVnd(+d) : ''; }
-    else return;
-    let tong = 0; nnDraft.items.forEach(x=>tong += (+x.sl || 0) * (+x.gia || 0)); const el = $('nnTong'); if (el) el.textContent = fmtVnd(tong) + ' đ';
-  });
-  $('muaBody').addEventListener('change', async e=>{
-    if (e.target.id === 'nnNcc'){ const sel = e.target; nnDraft.ncc = sel.value; nnDraft.nccTen = sel.value ? sel.options[sel.selectedIndex].text : ''; renderMua(); return; }
-    if (e.target.id === 'nnPaid'){ nnDraft.paid = e.target.checked; return; }
-    if (e.target.dataset && e.target.dataset.nc != null){ const x = nnDraft.items[+e.target.dataset.nc]; if (!x) return; x.ncc = e.target.value; const n = (mua.nccs || []).find(z=>z.ma === x.ncc); x.nccTen = n ? n.ten : ''; const p = (mua.products || []).find(q=>q.ma === x.ma); const pr = p ? nnSrcPrice(p, x.ncc) : 0; if (pr) x.gia = pr; if (x.ncc){ server('setNccHang', khKey, x.ma, x.ncc).catch(()=>{}); if (p){ const ex = (p.src || []).find(s=>s.ncc === x.ncc) || {ncc:x.ncc, ten:x.nccTen, gia:x.gia, d:'', n:0}; p.src = [ex].concat((p.src || []).filter(s=>s.ncc !== x.ncc)); p.ncc = x.ncc; p.nccTen = x.nccTen; } } renderMua(); return; }
-    if (e.target.id !== 'nnAnh') return;
-    const f = e.target.files && e.target.files[0]; if (!f) return;
-    $('nnAnhTxt').textContent = 'Đang xử lý ảnh…';
-    try{ nnPhoto = await imgB64(f, 1400); $('nnAnhTxt').textContent = '📷 Đã có ảnh (' + Math.round(nnPhoto.length*0.75/1024) + ' KB)'; }
-    catch(err){ nnPhoto = ''; $('nnAnhTxt').textContent = 'Không đọc được ảnh'; }
-  });
-  $('btnMua').onclick = ()=>{
-    if (needKey()) return;
-    document.querySelectorAll('.sheet').forEach(s=>s.classList.remove('show'));
-    renderMua(); $('sheetMua').classList.add('show'); loadMua(false);
-  };
-  // Chạy ngang nhà cung cấp đã ghim (≤ 500 m) mà có hàng cần mua: nhắc 1 lần/ngày
-  let muaTickAt = 0;
-  function muaTick(p){
-    const now = Date.now(); if (!mua || !mua.groups || now - muaTickAt < 15000) return; muaTickAt = now;
-    const day = new Date().toDateString(), said = store.get('muaSaid', {});
-    if (said._d !== day){ for (const k in said) delete said[k]; said._d = day; }
-    for (const g of mua.groups){
-      if (!g.lat || said[g.ma] || Math.abs(g.lat - p.lat) > .006 || Math.abs(g.lon - p.lon) > .006 || dist(p, g) > 500) continue;
-      said[g.ma] = 1; store.set('muaSaid', said);
-      const names = g.items.slice(0, 3).map(x=>x.ten).join(', ');
-      const msg = `Gần ${g.ten}, có ${g.items.length} món cần mua: ${names}${g.items.length > 3 ? ' và các món khác' : ''}.`;
-      say(msg); toast('🛒 ' + msg, 6000);
-      break;
-    }
-  }
-  if (khKey) setTimeout(()=>loadMua(false), 6000);
-
-  // ---------- 🎵 Nghe nhạc: YouTube + MP3 trên Drive – v40 ----------
-  const mAudio = $('mAudio');
-  const lcVid = document.createElement('video'); lcVid.playsInline = true; lcVid.setAttribute('playsinline', ''); lcVid.preload = 'auto'; lcVid.style.cssText = 'width:100%;height:100%;background:#000;object-fit:contain;display:none';
-  let muMode = '', muTab = store.get('muTab', 'yt'), muList = [], muIdx = -1, muShuffle = !!store.get('muShuf', false), muFolder = '', muSub = store.get('muSub', ''), muSubs = [];
-  // danh sách YouTube: [{name, items:[{id,list,title}]}]
-  let ytLists = store.get('ytLists', null);
-  if (!ytLists){ ytLists = [{name:'Yêu thích', items:store.get('ytFav', [])}]; }
-  let ytLi = Math.min(store.get('ytLi', 0), ytLists.length - 1), ytP = null, ytCur = null, ytCurLi = 0, ytPlaying = false, ytAdding = false;
-  const saveYt = ()=>{ store.set('ytLists', ytLists); store.set('ytLi', ytLi); };
-  const muBlob = {}, muBlobOrder = [];
-  function musicDuck(n){
-    const ms = Math.min(15000, 1600 + (n || 0) * 75);
-    if (!musicDuck.t){ try{ mAudio.volume = .2; lcVid.volume = .2; }catch(e){} try{ if (ytP && ytP.setVolume) ytP.setVolume(20); }catch(e){} }
-    clearTimeout(musicDuck.t);
-    musicDuck.t = setTimeout(()=>{ musicDuck.t = 0; try{ mAudio.volume = 1; lcVid.volume = 1; }catch(e){} try{ if (ytP && ytP.setVolume) ytP.setVolume(100); }catch(e){} }, ms);
-  }
-  function muBar(){
-    $('musicBar').style.display = muMode ? 'flex' : 'none';
-    const playing = muMode === 'yt' ? ytPlaying : muMode === 'local' ? !lcVid.paused : ((muMode === 'drive' || muMode === 'radio') && !mAudio.paused);
-    $('mbPlay').textContent = playing ? '⏸' : '▶️';
-    $('mbTitle').textContent = muMode === 'local' ? (lcIsVid ? '🎬 ' : '🎵 ') + (lcList[lcIdx] ? lcList[lcIdx].name : '') : (muMode === 'radio' ? '📻 ' + (rdCur ? rdCur.name : 'Radio') : '🎵 ' + (muMode === 'yt' ? (ytCur ? (ytCur.title || 'YouTube') : 'YouTube') : (muList[muIdx] ? muList[muIdx].name : '')));
-    try{ if ('mediaSession' in navigator && muMode === 'local' && lcList[lcIdx]) navigator.mediaSession.metadata = new MediaMetadata({title:lcList[lcIdx].name, artist:'Trong máy'}); }catch(e){}
-    try{ if ('mediaSession' in navigator && muMode === 'drive' && muList[muIdx]) navigator.mediaSession.metadata = new MediaMetadata({title:muList[muIdx].name, artist:'Nhạc của anh'}); }catch(e){}
-  }
-  // ---- YouTube ----
-  function ytParse(s){
-    s = String(s || '').trim();
-    const list = (s.match(/[?&]list=([\w-]{10,})/) || [])[1] || '';
-    const id = (s.match(/(?:youtu\.be\/|[?&]v=|\/shorts\/|\/embed\/|\/live\/)([\w-]{11})/) || [])[1] || (/^[\w-]{11}$/.test(s) ? s : '');
-    return (id || list) ? {id, list} : null;
-  }
-  function ytLoad(){
-    if (window.YT && YT.Player) return Promise.resolve();
-    if (ytLoad.p) return ytLoad.p;
-    ytLoad.p = new Promise(ok=>{
-      const prev = window.onYouTubeIframeAPIReady;
-      window.onYouTubeIframeAPIReady = ()=>{ try{ prev && prev(); }catch(e){} ok(); };
-      const sc = document.createElement('script'); sc.src = 'https:\/\/www.youtube.com/iframe_api'; document.head.appendChild(sc);
-    });
-    return ytLoad.p;
-  }
-  async function ytTitle(item){
-    if (item.title && !/^YouTube /.test(item.title)) return item.title;
-    try{
-      const u = item.list && !item.id ? 'https:\/\/www.youtube.com/playlist?list=' + item.list : 'https:\/\/www.youtube.com/watch?v=' + item.id;
-      const j = await (await fetch('https:\/\/www.youtube.com/oembed?format=json&url=' + encodeURIComponent(u))).json();
-      if (j && j.title) return j.title;
-    }catch(e){}
-    return item.title || ('YouTube ' + (item.id || item.list));
-  }
-  const YT_ERR = {2:'link sai', 5:'trình phát lỗi', 100:'video đã bị xóa hoặc để riêng tư', 101:'chủ video không cho phát trong app khác', 150:'chủ video không cho phát trong app khác', 153:'YouTube chặn trình phát nhúng'};
-  // tự tạo khung YouTube (có referrer + origin) để tránh lỗi 153 khi chạy trong Apps Script
-  function ytFrame(item){
-    const old = $('ytFrame'); if (old) old.remove();
-    const f = document.createElement('iframe');
-    f.id = 'ytFrame'; f.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
-    f.referrerPolicy = 'strict-origin-when-cross-origin';
-    f.style.cssText = 'width:100%;height:100%;border:0';
-    let q = 'enablejsapi=1&autoplay=1&playsinline=1&rel=0&origin=' + encodeURIComponent(location.origin);
-    if (item.list) q += '&listType=playlist&list=' + item.list;
-    f.src = 'https:\/\/www.youtube.com/embed/' + (item.id || '') + '?' + q;
-    lcVid.style.display = 'none'; $('ytBox').innerHTML = ''; $('ytBox').appendChild(f); $('ytBox').style.cssText = 'flex:1;min-height:0';
-    return f;
-  }
-  async function ytPlay(item, li){
-    muStopAudio(); muMode = 'yt'; ytCur = item; if (li != null) ytCurLi = li; ytPlaying = false; muBar();
-    try{ await ytLoad(); }catch(e){ toast('Không tải được YouTube', 3000); return; }
-    try{ if (ytP && ytP.destroy) ytP.destroy(); }catch(e){}
-    const fr = ytFrame(item);
-    ytP = new YT.Player(fr, {events:{
-      onReady:e=>{ try{ e.target.playVideo(); }catch(_){} },
-      onStateChange:e=>{ ytPlaying = e.data === 1; muBar(); if (e.data === 0 && !(ytCur && ytCur.list)) ytNext(1); },
-      onError:e=>{ toast('⚠️ Không phát được "' + (ytCur && ytCur.title || '') + '": ' + (YT_ERR[e.data] || 'lỗi ' + e.data) + '. Chuyển bài khác…', 4500); setTimeout(()=>ytNext(1, true), 1500); }
-    }});
-    if (!item.title || /^YouTube /.test(item.title)){ item.title = await ytTitle(item); saveYt(); muBar(); renderMusic(); }
-  }
-  let ytSkip = 0;
-  function ytNext(d, fromErr){
-    const L = (ytLists[ytCurLi] || {}).items || []; if (!L.length) return;
-    if (fromErr){ if (++ytSkip >= L.length){ ytSkip = 0; return; } } else ytSkip = 0;
-    let i = L.findIndex(f=>ytCur && f.id === ytCur.id && f.list === ytCur.list);
-    i = muShuffle && d > 0 ? Math.floor(Math.random() * L.length) : (i + d + L.length) % L.length;
-    ytPlay(L[i], ytCurLi);
-  }
-  // ---- MP3 trên Drive ----
-  function muStopAudio(){ try{ mAudio.pause(); }catch(e){} try{ lcVid.pause(); }catch(e){} }
-  function b64Bytes(b){ const s = atob(b), u = new Uint8Array(s.length); for (let i=0; i<s.length; i++) u[i] = s.charCodeAt(i); return u; }
-  async function muUrl(f){
-    if (muBlob[f.id]) return muBlob[f.id];
-    const parts = []; let off = 0, mime = 'audio/mpeg';
-    for (let guard = 0; guard < 20; guard++){
-      const r = await server('getNhacChunk', khKey, f.id, off);
-      parts.push(b64Bytes(r.d)); mime = r.mime || mime; off = r.next;
-      if (!r.more) break;
-    }
-    const url = URL.createObjectURL(new Blob(parts, {type:mime}));
-    muBlob[f.id] = url; muBlobOrder.push(f.id);
-    while (muBlobOrder.length > 3){ const old = muBlobOrder.shift(); try{ URL.revokeObjectURL(muBlob[old]); }catch(e){} delete muBlob[old]; }
-    return url;
-  }
-  async function muPlayIdx(i){
-    if (!muList.length) return;
-    muIdx = (i + muList.length) % muList.length;
-    const f = muList[muIdx];
-    try{ if (ytP && ytP.pauseVideo) ytP.pauseVideo(); }catch(e){}
-    lcPause(); rdStopHls(); muMode = 'drive'; muBar(); $('mbTitle').textContent = '⏳ Đang tải: ' + f.name;
-    try{ const url = await muUrl(f); if (muList[muIdx] !== f) return; mAudio.src = url; await mAudio.play(); }
-    catch(e){ toast('Không phát được: ' + String(e && e.message || e).slice(0, 80), 3500); }
-    muBar(); renderMusic();
-    const nx = muList[muNextIdx()]; if (nx) setTimeout(()=>muUrl(nx).catch(()=>{}), 3000);
-  }
-  function muNextIdx(){ return muShuffle ? Math.floor(Math.random() * muList.length) : (muIdx + 1) % muList.length; }
-  mAudio.addEventListener('ended', ()=>{ if (muMode === 'radio'){ setTimeout(()=>rdPlay(rdCur), 1500); return; } muPlayIdx(muNextIdx()); });
-  mAudio.addEventListener('play', muBar); mAudio.addEventListener('pause', muBar);
-  try{ if ('mediaSession' in navigator){ navigator.mediaSession.setActionHandler('nexttrack', ()=>muNext()); navigator.mediaSession.setActionHandler('previoustrack', ()=>muPrev()); } }catch(e){}
-  async function loadNhac(){
-    if (!khKey){ $('muBody').innerHTML = '<div style="color:var(--muted);padding:12px 0">Mở nút 🦐 để nhập mã riêng trước (dùng chung mã).</div>'; return; }
-    $('muBody').innerHTML = '<div style="color:var(--muted);padding:12px 0">Đang đọc thư mục nhạc trên Drive…</div>';
-    try{ const r = await server('getNhac', khKey, muSub); muList = r.files || []; muFolder = r.folder || ''; muSubs = r.subs || []; if (r.sub !== undefined) muSub = r.sub; }
-    catch(e){ muList = []; toast('Chưa đọc được Drive: ' + String(e && e.message || e).slice(0, 90), 5000); }
-    renderMusic();
-  }
-  // ---- điều khiển chung ----
-  function muNext(){ if (muMode === 'yt'){ if (ytCur && ytCur.list && ytP && ytP.nextVideo) ytP.nextVideo(); else ytNext(1); } else if (muMode === 'drive') muPlayIdx(muNextIdx()); else if (muMode === 'radio') rdStep(1); else if (muMode === 'local') lcPlay(lcNextIdx()); }
-  function muPrev(){ if (muMode === 'yt'){ if (ytCur && ytCur.list && ytP && ytP.previousVideo) ytP.previousVideo(); else ytNext(-1); } else if (muMode === 'drive') muPlayIdx(muIdx - 1); else if (muMode === 'radio') rdStep(-1); else if (muMode === 'local') lcPlay(lcPrevIdx()); }
-  $('mbNext').onclick = muNext; $('mbPrev').onclick = muPrev;
-  $('mbPlay').onclick = ()=>{
-    if (muMode === 'yt' && ytP){ try{ if (ytPlaying) ytP.pauseVideo(); else ytP.playVideo(); }catch(e){} }
-    else if (muMode === 'local'){ if (lcVid.paused) lcVid.play().catch(()=>{}); else lcVid.pause(); }
-    else if (muMode === 'drive' || muMode === 'radio'){ if (mAudio.paused) mAudio.play().catch(()=>{}); else mAudio.pause(); }
-  };
-  $('mbOpen').onclick = ()=>openMusic();
-  $('mbClose').onclick = ()=>{ muStopAudio(); try{ if (ytP && ytP.stopVideo) ytP.stopVideo(); }catch(e){} muMode = ''; ytPlaying = false; muBar(); ytLayout(); };
-  const chip = (on, attrs, txt)=>`<button class="btn ${on ? '' : 'ghost'}" ${attrs} style="padding:6px 10px;font-size:13px">${txt}</button>`;
-  const inpS = 'width:100%;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--surface-2);color:inherit;font-size:14px;font-family:inherit';
-  let ytForm = false, muHelp = false, ytFold = !!store.get('ytFold', false);
-  function renderMusic(){
-    if (muTab === 'drive') muTab = 'local';
-    $('muTabs').innerHTML = [['local', '📱 Trong máy'], ['radio', '📻 Radio'], ['yt', '▶️ YouTube']].map(x=>chip(muTab === x[0], `data-mut="${x[0]}"`, x[1])).join('');
-    const box = $('muBody');
-    if (muTab === 'radio'){ rdRender(box); return; }
-    if (muTab === 'local'){ lcRender(box); return; }
-    if (muTab === 'yt'){
-      const L = ytLists[ytLi] || {name:'', items:[]};
-      box.innerHTML =
-        `<div class="muRow">` + ytLists.map((l, i)=>chip(i === ytLi, `data-yl="${i}"`, '📃 ' + esc(l.name) + ' (' + l.items.length + ')')).join('') + chip(false, 'data-yx="new"', '➕ Danh sách mới') + `</div>` +
-        (ytAdding ? `<div style="display:flex;gap:6px;margin-bottom:8px"><input id="ytNewName" maxlength="40" placeholder="Tên danh sách, VD: Nhạc bolero" style="${inpS}"><button class="btn" data-yx="create" style="padding:8px 12px">Tạo</button></div>` : '') +
-        (ytForm ? `<div style="font-size:13px;color:var(--muted)">Thêm bài vào "${esc(L.name)}": dán 1 hoặc nhiều link YouTube (mỗi dòng 1 link, có thể dán link playlist)</div>` +
-        `<textarea id="ytIn" rows="2" placeholder="youtube.com/watch?v=…&#10;youtu.be/…" style="${inpS};margin:4px 0 6px"></textarea>` + `<div class="muRow">${chip(true, 'data-yx="add"', '➕ Thêm vào danh sách')}${chip(false, 'data-yx="playnow"', '▶ Phát ngay')}</div>` : '') +
-        `<div class="muRow">` + chip(ytForm, 'data-yx="form"', ytForm ? '✕ Đóng' : '➕ Thêm bài') +
-        (L.items.length ? chip(false, 'data-yx="playall"', '▶ Phát cả danh sách') + chip(muShuffle, 'data-yx="shuf"', '🔀 Trộn') : '') +
-        (ytLists.length > 1 ? chip(false, 'data-yx="dellist"', '🗑 Xóa danh sách') : '') + `</div>` +
-        `<div class="muRow">${chip(ytMini, 'data-yx="mini"', '📺 Video khi chạy: ' + (ytMini ? 'Bật' : 'Tắt'))}${chip(muHelp, 'data-yx="help"', 'ℹ️ Hướng dẫn')}</div>` + (muHelp ? `<div class="muHelp">Khung video nhỏ tránh ô tốc độ, kéo thanh trên khung để dời, kéo góc ◢ để chỉnh độ rộng, ⤢ cỡ nhỏ/lớn. Một số bài (nhạc có bản quyền của hãng) chủ video không cho phát ngoài YouTube – app sẽ tự bỏ qua.</div>` : '') +
-        (L.items.length ? `<div data-yx="fold" style="display:flex;justify-content:space-between;align-items:center;padding:7px 2px;font-size:13px;color:var(--muted);cursor:pointer"><span>📃 ${L.items.length} bài</span><span style="color:var(--brand-strong);font-weight:700">${ytFold ? '▸ Mở danh sách' : '▾ Thu gọn'}</span></div>` : '') +
-        (ytFold || !L.items.length ? '' : `<div class="muList">` + L.items.map((f, i)=>`<div style="display:flex;gap:6px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)">` +
-          `<div data-yf="${i}" style="flex:1;min-width:0;cursor:pointer;font-size:14px;${ytCur && ytCur.id === f.id && ytCur.list === f.list ? 'color:var(--brand-strong);font-weight:700' : ''}">${i + 1}. ${f.list ? '📃 ' : ''}${esc(f.title || f.id)}</div>` +
-          `<button class="btn ghost" data-ym="${i}" style="padding:4px 8px">⬆</button><button class="btn ghost" data-yd="${i}" style="padding:4px 8px">🗑</button></div>`).join('') + `</div>`) +
-        (!L.items.length ? `<div style="color:var(--muted);padding:10px 0">Danh sách trống.</div>` : '');
-    } else {
-      box.innerHTML =
-        (muSubs.length ? `<div class="muRow">` + chip(!muSub, 'data-ms=""', '📁 Tất cả') + muSubs.map(s=>chip(muSub === s.id, `data-ms="${esc(s.id)}"`, '📃 ' + esc(s.name))).join('') + `</div>` : '') +
-        `<div class="muRow">` + chip(muHelp, 'data-yx="help"', 'ℹ️') +
-        (muList.length ? chip(false, 'data-md="playall"', '▶ Phát cả danh sách') : '') + chip(muShuffle, 'data-md="shuf"', '🔀 Trộn bài') + chip(false, 'data-md="reload"', '↻ Tải lại') +
-        (muFolder ? `<a class="btn ghost" href="${esc(muFolder)}" target="_blank" style="padding:6px 10px;font-size:13px;text-decoration:none">📂 Mở thư mục</a>` : '') + `</div>` +
-        (muHelp ? `<div class="muHelp">Bỏ MP3 vào thư mục <b>GOFA - Nhạc</b> trên Drive. Muốn chia danh sách thì tạo thư mục con bên trong (VD: "Bolero", "Nhạc trẻ") – mỗi thư mục con là một danh sách.</div>` : '') +
-        (muList.length ? `<div class="muList">` + muList.map((f, i)=>`<div data-mp="${i}" style="padding:9px 0;border-bottom:1px solid var(--line);cursor:pointer;font-size:14px;${i === muIdx && muMode === 'drive' ? 'color:var(--brand-strong);font-weight:700' : ''}">${i === muIdx && muMode === 'drive' ? '🔊 ' : (i + 1) + '. '}${esc(f.name)} <span style="color:var(--muted);font-size:12px">${(f.size/1048576).toFixed(1)} MB</span></div>`).join('') + `</div>`
-          : `<div style="color:var(--muted);padding:12px 0">Thư mục chưa có bài nào.</div>`);
-    }
-  }
-  $('muTabs').onclick = e=>{ const t = e.target.closest('[data-mut]'); if (!t) return; muTab = t.dataset.mut; store.set('muTab', muTab); renderMusic(); if (muTab === 'drive' && !muList.length) loadNhac(); };
-  $('muBody').addEventListener('click', async e=>{
-    const yl = e.target.closest('[data-yl]'); if (yl){ ytLi = +yl.dataset.yl; saveYt(); renderMusic(); return; }
-    const yx = e.target.closest('[data-yx]');
-    if (yx){
-      const k = yx.dataset.yx, L = ytLists[ytLi];
-      if (k === 'new'){ ytAdding = !ytAdding; renderMusic(); if (ytAdding) setTimeout(()=>{ const n = $('ytNewName'); if (n) n.focus(); }, 50); return; }
-      if (k === 'create'){ const nm = ($('ytNewName').value || '').trim(); if (!nm){ toast('Nhập tên danh sách', 2000); return; } ytLists.push({name:nm, items:[]}); ytLi = ytLists.length - 1; ytAdding = false; saveYt(); renderMusic(); return; }
-      if (k === 'fold'){ ytFold = !ytFold; store.set('ytFold', ytFold); renderMusic(); return; }
-      if (k === 'form'){ ytForm = !ytForm; renderMusic(); if (ytForm) setTimeout(()=>{ const t = $('ytIn'); if (t) t.focus(); }, 50); return; }
-      if (k === 'help'){ muHelp = !muHelp; renderMusic(); return; }
-      if (k === 'shuf'){ muShuffle = !muShuffle; store.set('muShuf', muShuffle); renderMusic(); return; }
-      if (k === 'mini'){ ytMini = !ytMini; store.set('ytMini', ytMini); renderMusic(); ytLayout(); return; }
-      if (k === 'playall'){ if (L.items.length) ytPlay(muShuffle ? L.items[Math.floor(Math.random() * L.items.length)] : L.items[0], ytLi); return; }
-      if (k === 'dellist'){ if (!confirm('Xóa danh sách "' + L.name + '"?')) return; ytLists.splice(ytLi, 1); ytLi = 0; saveYt(); renderMusic(); return; }
-      const lines = String($('ytIn').value || '').split(/[\s,]+/).map(ytParse).filter(Boolean);
-      if (!lines.length){ toast('Chưa có link YouTube hợp lệ', 2500); return; }
-      if (k === 'playnow'){ $('ytIn').value = ''; ytPlay(lines[0]); return; }
-      if (k === 'add'){
-        let n = 0;
-        for (const it of lines){ if (L.items.some(f=>f.id === it.id && f.list === it.list)) continue; it.title = await ytTitle(it); L.items.push(it); n++; }
-        saveYt(); $('ytIn').value = ''; toast('➕ Đã thêm ' + n + ' bài vào "' + L.name + '"', 2200); renderMusic();
-      }
-      return;
-    }
-    const yf = e.target.closest('[data-yf]'); if (yf){ ytPlay(ytLists[ytLi].items[+yf.dataset.yf], ytLi); return; }
-    const ym = e.target.closest('[data-ym]'); if (ym){ const i = +ym.dataset.ym, a = ytLists[ytLi].items; if (i > 0){ [a[i-1], a[i]] = [a[i], a[i-1]]; saveYt(); renderMusic(); } return; }
-    const yd = e.target.closest('[data-yd]'); if (yd){ ytLists[ytLi].items.splice(+yd.dataset.yd, 1); saveYt(); renderMusic(); return; }
-    const ms = e.target.closest('[data-ms]'); if (ms){ muSub = ms.dataset.ms; store.set('muSub', muSub); muIdx = -1; loadNhac(); return; }
-    const mp = e.target.closest('[data-mp]'); if (mp){ muPlayIdx(+mp.dataset.mp); return; }
-    const md = e.target.closest('[data-md]');
-    if (md){ const k = md.dataset.md; if (k === 'shuf'){ muShuffle = !muShuffle; store.set('muShuf', muShuffle); renderMusic(); } else if (k === 'playall') muPlayIdx(muShuffle ? Math.floor(Math.random() * muList.length) : 0); else loadNhac(); }
-  });
-  function openMusic(){
-    document.querySelectorAll('.sheet').forEach(s=>s.classList.remove('show'));
-    renderMusic(); $('sheetMusic').classList.add('show');
-    if (muTab === 'drive' && !muList.length) loadNhac();
-  }
-  $('btnMusic').onclick = openMusic;
-  // ---- v41: khung video nhỏ khi đang chạy, không che ô tốc độ, kéo được ----
-  let ytPosS = store.get('ytPosS', null), ytWS = store.get('ytWS', null);
-  let ytMini = store.get('ytMini', true), ytBig = !!store.get('ytBig', false), ytPos = store.get('ytPos', null), ytDrag = null, ytW = store.get('ytW', null), ytRs = null;
-  function ytMiniSize(){ const w = ytW ? Math.round(Math.max(160, Math.min(innerWidth - 8, ytW))) : Math.round(Math.min(innerWidth * (ytBig ? .62 : .44), ytBig ? 420 : 300)); return {w, h:Math.round(w * 9 / 16) + 26}; }
-  function ytAvoid(x, y, w, hh){
-    const W = innerWidth, H = innerHeight;
-    x = Math.max(4, Math.min(W - w - 4, x)); y = Math.max(4, Math.min(H - hh - 4, y));
-    const s = $('signs').getBoundingClientRect();
-    const nt = $('navTop'), n = nt && nt.offsetParent ? nt.getBoundingClientRect() : null;
-    const hit = r=>r && r.width && x < r.right + 6 && x + w > r.left - 6 && y < r.bottom + 6 && y + hh > r.top - 6;
-    if (hit(s)) y = s.bottom + 8;
-    if (hit(n)) y = n.bottom + 8;
-    if (hit(s)) x = s.right + 8;
-    return {x:Math.max(4, Math.min(W - w - 4, x)), y:Math.max(4, Math.min(H - hh - 4, y))};
-  }
-  function ytVis(){ return muMode === 'yt' || (muMode === 'local' && lcIsVid); }
-  function ytSheetMode(){ return ytVis() && $('sheetMusic').classList.contains('show') && !(last && (last.spd || 0) * 3.6 >= 5); }
-  function ytLayout(){
-    const h = $('ytHolder'), hd = $('ytHandle'); setTimeout(()=>{ $('ytGrip').style.display = hd.style.display === 'flex' ? 'block' : 'none'; }, 0);
-    const sheetOpen = $('sheetMusic').classList.contains('show');
-    const moving = last && (last.spd || 0) * 3.6 >= 5;
-    if (ytVis() && sheetOpen && !moving){
-      hd.style.display = 'flex';
-      const st = $('sheetMusic').getBoundingClientRect().top; const sg = $('signs').getBoundingClientRect(); const sb = sg.width ? sg.bottom + 8 : 6; const vw0 = Math.min(innerWidth * .92, 420); let L0, T0, W0, H0; if (st - 8 - sb >= 110){ H0 = Math.min(Math.round(vw0 * 9 / 16), st - 8 - sb); W0 = Math.round(Math.min(vw0, H0 * 16 / 9)); L0 = Math.round((innerWidth - W0) / 2); T0 = st - 8 - H0; } else { L0 = Math.round((sg.width ? sg.right : 0) + 8); W0 = Math.max(140, innerWidth - L0 - 8); H0 = Math.max(80, Math.min(Math.round(W0 * 9 / 16), st - 8 - (sg.top || 6))); W0 = Math.round(Math.min(W0, H0 * 16 / 9)); T0 = Math.max(4, sg.top || 6); } let W = Math.round(Math.min(W0, Math.max(120, H0 - 26) * 16 / 9)), H = H0, L = Math.round((innerWidth - W) / 2), T = T0;
-      if (ytWS){ W = Math.round(Math.max(160, Math.min(innerWidth - 8, ytWS))); H = Math.round(W * 9 / 16) + 26; L = Math.round((innerWidth - W) / 2); T = Math.max(4, st - 8 - H); }
-      if (ytPosS){ const p = ytAvoid(ytPosS.x, ytPosS.y, W, H); L = p.x; T = p.y; }
-      h.style.left = L + 'px'; h.style.top = T + 'px'; h.style.width = W + 'px'; h.style.height = H + 'px';
-    } else if ((ytVis() && ytMini && !(sheetOpen && moving)) || document.body.classList.contains('layoutEdit')){
-      hd.style.display = 'flex';
-      const z = ytMiniSize();
-      let p = ytPos || {x:innerWidth - z.w - 76, y:innerHeight - z.h - 150};
-      p = ytAvoid(p.x, p.y, z.w, z.h);
-      h.style.left = p.x + 'px'; h.style.top = p.y + 'px'; h.style.width = z.w + 'px'; h.style.height = z.h + 'px';
-    } else {
-      hd.style.display = 'none';
-      h.style.left = '-9999px'; h.style.top = '0'; h.style.width = '320px'; h.style.height = '180px';
-    }
-  }
-  setInterval(()=>{ if (!ytDrag && !ytRs) ytLayout(); }, 1000);
-  addEventListener('resize', ()=>setTimeout(ytLayout, 300));
-  $('ytHandle').addEventListener('pointerdown', e=>{
-    if (e.target.closest('button')) return;
-    const r = $('ytHolder').getBoundingClientRect();
-    ytDrag = {dx:e.clientX - r.left, dy:e.clientY - r.top};
-    try{ e.target.setPointerCapture(e.pointerId); }catch(_){}
-    e.preventDefault();
-  });
-  $('ytHandle').addEventListener('pointermove', e=>{
-    if (!ytDrag) return;
-    const h = $('ytHolder'); h.style.left = (e.clientX - ytDrag.dx) + 'px'; h.style.top = (e.clientY - ytDrag.dy) + 'px';
-  });
-  const ytDrop = ()=>{
-    if (!ytDrag) return; ytDrag = null;
-    const r = $('ytHolder').getBoundingClientRect(), p = ytAvoid(r.left, r.top, r.width, r.height);
-    if (ytSheetMode()){ ytPosS = p; store.set('ytPosS', p); } else { ytPos = p; store.set('ytPos', p); } ytLayout();
-  };
-  $('ytHandle').addEventListener('pointerup', ytDrop); $('ytHandle').addEventListener('pointercancel', ytDrop);
-  $('ytSize').onclick = ()=>{ if (ytSheetMode()){ ytPosS = null; ytWS = null; store.set('ytPosS', null); store.set('ytWS', null); ytLayout(); toast('Đã đưa video về chỗ tự động', 1800); return; } ytW = null; store.set('ytW', null); ytBig = !ytBig; store.set('ytBig', ytBig); ytLayout(); };
-  $('ytHide').onclick = ()=>{ ytMini = false; store.set('ytMini', false); ytLayout(); toast('Đã ẩn video, vẫn phát tiếng. Bật lại trong 🎵 → YouTube.', 3000); if ($('sheetMusic').classList.contains('show')) renderMusic(); };
-
-
-  // ---- v43: kéo góc ◢ để chỉnh độ rộng khung YouTube ----
-  $('ytGrip').addEventListener('pointerdown', e=>{
-    const r = $('ytHolder').getBoundingClientRect();
-    ytRs = {x:e.clientX, w:r.width, l:r.left};
-    try{ $('ytGrip').setPointerCapture(e.pointerId); }catch(_){}
-    e.preventDefault(); e.stopPropagation();
-  });
-  $('ytGrip').addEventListener('pointermove', e=>{
-    if (!ytRs) return;
-    const w = Math.round(Math.max(160, Math.min(innerWidth - ytRs.l - 4, ytRs.w + e.clientX - ytRs.x)));
-    const h = $('ytHolder'); h.style.width = w + 'px'; h.style.height = (Math.round(w * 9 / 16) + 26) + 'px';
-  });
-  const ytRsEnd = ()=>{
-    if (!ytRs) return; ytRs = null;
-    const r = $('ytHolder').getBoundingClientRect();
-    if (ytSheetMode()){ ytWS = Math.round(r.width); store.set('ytWS', ytWS); ytPosS = {x:r.left, y:r.top}; store.set('ytPosS', ytPosS); }
-    else { ytW = Math.round(r.width); store.set('ytW', ytW); ytPos = {x:r.left, y:r.top}; store.set('ytPos', ytPos); }
-    ytLayout();
-  };
-  $('ytGrip').addEventListener('pointerup', ytRsEnd); $('ytGrip').addEventListener('pointercancel', ytRsEnd);
-
-  // ---------- 📱 Nhạc / video có sẵn trong máy (không tốn 4G/5G) – v52 ----------
-  var lcList = [], lcIdx = -1, lcUrl = '', lcIsVid = false, lcInp = null;
-  // 🏷 Phân loại bài trong máy theo nhóm – v54
-  var lcCats = store.get('lcCats', {}) || {}, lcGroups = store.get('lcGroups', null) || ['Bolero', 'Nhạc trẻ', 'Remix', 'Nhạc vàng'], lcF = store.get('lcF', '') || '', lcPF = '', lcEd = -1, lcGm = false;
-  function lcKey(f){ return (f && f.name || '') + '|' + (f && f.size || 0); }
-  function lcCat(f){ const c = lcCats[lcKey(f)]; return c && lcGroups.includes(c) ? c : ''; }
-  function lcSaveCats(){ store.set('lcCats', lcCats); store.set('lcGroups', lcGroups); store.set('lcF', lcF); }
-  function lcIn(f, flt){ return !flt || (flt === '_' ? !lcCat(f) : lcCat(f) === flt); }
-  function lcIdxs(flt){ const a = []; lcList.forEach((f, i)=>{ if (lcIn(f, flt)) a.push(i); }); return a; }
-  function lcPrevIdx(){ const a = lcIdxs(lcPF); if (!a.length) return lcIdx - 1; const p = a.filter(i=>i < lcIdx); return p.length ? p[p.length - 1] : a[a.length - 1]; }
-  // 💾 Lưu bài đã chọn vào bộ nhớ app (IndexedDB) để lần sau mở khỏi chọn lại – v53
-  var lcDbP = null;
-  function lcDb(){
-    if (!lcDbP) lcDbP = new Promise((ok, no)=>{ try{ const r = indexedDB.open('gofa_music', 1);
-      r.onupgradeneeded = ()=>{ const d = r.result; if (!d.objectStoreNames.contains('f')) d.createObjectStore('f', {keyPath:'id', autoIncrement:true}); };
-      r.onsuccess = ()=>ok(r.result); r.onerror = ()=>no(r.error); }catch(e){ no(e); } });
-    return lcDbP;
-  }
-  function lcTx(mode, fn){ return lcDb().then(d=>new Promise((ok, no)=>{ const t = d.transaction('f', mode); const q = fn(t.objectStore('f')); let res;
-    if (q) q.onsuccess = ()=>{ res = q.result; }; t.oncomplete = ()=>ok(res); t.onerror = t.onabort = ()=>no(t.error); })); }
-  function lcSave(f){ return lcTx('readwrite', s=>s.add({name:f.name, size:f.size, type:f.type || '', t:Date.now(), blob:f})).then(id=>{ f._id = id; return id; }); }
-  function lcDel(f){ if (f && f._id != null) lcTx('readwrite', s=>s.delete(f._id)).catch(()=>{}); }
-  function lcLoad(){
-    lcTx('readonly', s=>s.getAll()).then(rows=>{
-      rows = (rows || []).sort((a, b)=>a.id - b.id); let n = 0;
-      rows.forEach(r=>{ if (!r.blob) return; let f;
-        try{ f = new File([r.blob], r.name, {type:r.type || r.blob.type || ''}); }catch(e){ f = r.blob; try{ f.name = r.name; }catch(e2){} }
-        f._id = r.id; if (!lcList.some(x=>x.name === f.name && x.size === f.size)){ lcList.push(f); n++; } });
-      if (n && $('sheetMusic').classList.contains('show') && muTab === 'local') renderMusic();
-    }).catch(()=>{});
-  }
-  function lcSaved(){ let n = 0, b = 0; lcList.forEach(f=>{ if (f._id != null){ n++; b += f.size || 0; } }); return {n, mb:(b / 1048576).toFixed(0)}; }
-  lcLoad();
-  lcVid.addEventListener('ended', ()=>{ if (muMode === 'local') lcPlay(lcNextIdx()); });
-  lcVid.addEventListener('play', muBar); lcVid.addEventListener('pause', muBar);
-  lcVid.addEventListener('error', ()=>{ if (muMode === 'local' && lcList[lcIdx]) toast('⚠️ Máy không phát được file "' + lcList[lcIdx].name + '" (định dạng lạ). Chuyển bài khác…', 4000); });
-  function lcVideoFile(f){ return /^video\//.test(f.type || '') || /\.(mp4|m4v|mkv|webm|3gp|mov)$/i.test(f.name || ''); }
-  function lcPause(){ try{ lcVid.pause(); }catch(e){} }
-  function lcNextIdx(){ const a = lcIdxs(lcPF); if (!a.length) return muShuffle ? Math.floor(Math.random() * lcList.length) : (lcIdx + 1) % lcList.length; if (muShuffle) return a[Math.floor(Math.random() * a.length)]; const nx = a.find(i=>i > lcIdx); return nx == null ? a[0] : nx; }
-  function lcPlay(i){
-    if (!lcList.length) return;
-    lcIdx = (i + lcList.length) % lcList.length;
-    const f = lcList[lcIdx];
-    try{ if (ytP && ytP.pauseVideo) ytP.pauseVideo(); }catch(e){}
-    muStopAudio(); rdStopHls();
-    if (lcUrl){ try{ URL.revokeObjectURL(lcUrl); }catch(e){} }
-    lcUrl = URL.createObjectURL(f); lcIsVid = lcVideoFile(f);
-    const fr = $('ytFrame'); if (fr) fr.style.display = 'none';
-    if (lcVid.parentNode !== $('ytBox')) $('ytBox').appendChild(lcVid);
-    lcVid.style.display = 'block';
-    muMode = 'local'; lcVid.src = lcUrl;
-    lcVid.play().catch(()=>{});
-    muBar(); ytLayout(); if ($('sheetMusic').classList.contains('show') && muTab === 'local') renderMusic();
-  }
-  function lcPick(){
-    if (!lcInp){
-      lcInp = document.createElement('input'); lcInp.type = 'file'; lcInp.multiple = true; lcInp.accept = 'audio/*,video/*';
-      lcInp.style.display = 'none'; document.body.appendChild(lcInp);
-      lcInp.onchange = ()=>{
-        const fs = Array.from(lcInp.files || []); let n = 0;
-        const nw = [];
-        fs.forEach(f=>{ if (!lcList.some(x=>x.name === f.name && x.size === f.size)){ lcList.push(f); nw.push(f); n++; } });
-        if (nw.length && lcF && lcF !== '_' && lcGroups.includes(lcF)){ nw.forEach(f=>{ lcCats[lcKey(f)] = lcF; }); lcSaveCats(); toast('🏷 ' + nw.length + ' bài mới đã vào nhóm "' + lcF + '"', 2500); }
-        lcInp.value = '';
-        if (n) toast('➕ Đã thêm ' + n + ' bài – đang lưu vào app để lần sau khỏi chọn lại…', 2500);
-        if (nw.length){
-          try{ if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); }catch(e){}
-          let ok = 0, bad = 0;
-          nw.reduce((pr, f)=>pr.then(()=>lcSave(f).then(()=>{ ok++; }, ()=>{ bad++; })), Promise.resolve()).then(()=>{
-            if (bad) toast('⚠️ Lưu được ' + ok + ' bài, ' + bad + ' bài không lưu được (máy hết chỗ?) – bài đó lần sau phải chọn lại', 5000);
-            else toast('💾 Đã lưu ' + ok + ' bài vào app – lần sau mở là có sẵn', 3000);
-            if ($('sheetMusic').classList.contains('show') && muTab === 'local') renderMusic();
-          });
-        }
-        if (n && muMode !== 'local'){ lcPF = lcF; lcPlay(lcList.length - n); } else renderMusic();
-      };
-    }
-    lcInp.click();
-  }
-  function lcRender(box){
-    const cnt = {}; let un = 0; lcList.forEach(f=>{ const c = lcCat(f); if (c) cnt[c] = (cnt[c] || 0) + 1; else un++; });
-    if (lcF && lcF !== '_' && !lcGroups.includes(lcF)) lcF = '';
-    if (lcF === '_' && !un) lcF = '';
-    const vis = lcIdxs(lcF);
-    box.innerHTML =
-      `<div class="muRow">${chip(true, 'data-lx="pick"', '➕ Chọn nhạc / video trong máy')}${chip(muHelp, 'data-yx="help"', 'ℹ️')}</div>` +
-      (lcList.length ? `<div class="muRow">` + chip(!lcF, 'data-lf=""', '📂 Tất cả (' + lcList.length + ')') +
-        lcGroups.map(g=>chip(lcF === g, `data-lf="${esc(g)}"`, '🏷 ' + esc(g) + ' (' + (cnt[g] || 0) + ')')).join('') +
-        (un && un < lcList.length ? chip(lcF === '_', 'data-lf="_"', '❓ Chưa phân loại (' + un + ')') : '') +
-        chip(lcGm, 'data-lx="gm"', lcGm ? '✕ Xong' : '⚙ Sửa nhóm') + `</div>` : '') +
-      (lcGm ? `<div style="display:flex;gap:6px;margin-bottom:6px"><input id="lcGn" maxlength="30" placeholder="Tên nhóm mới, VD: Cải lương" style="${inpS}"><button class="btn" data-lx="gadd" style="padding:8px 12px">Thêm</button></div>` +
-        `<div class="muRow">` + lcGroups.map(g=>chip(false, `data-lgx="${esc(g)}"`, '✕ ' + esc(g))).join('') + `</div>` +
-        `<div style="color:var(--muted);font-size:12px;padding:0 0 6px">Bấm ✕ để xóa nhóm – bài trong nhóm đó chuyển về "Chưa phân loại", không mất bài.</div>` : '') +
-      (lcList.length ? `<div class="muRow">${chip(false, 'data-lx="playall"', lcF ? '▶ Phát nhóm này' : '▶ Phát cả danh sách')}${chip(muShuffle, 'data-lx="shuf"', '🔀 Trộn')}${chip(false, 'data-lx="clear"', '🗑 Xóa danh sách')}</div>` : '') +
-      `<div class="muRow">${chip(ytMini, 'data-yx="mini"', '📺 Video khi chạy: ' + (ytMini ? 'Bật' : 'Tắt'))}</div>` +
-      (lcList.length ? (()=>{ const s = lcSaved(); return `<div style="color:var(--muted);font-size:12px;padding:2px 0 6px">💾 Đã lưu trong app: ${s.n}/${lcList.length} bài · ${s.mb} MB</div>`; })() : '') +
-      (muHelp ? `<div class="muHelp">Phát file MP3/MP4 có sẵn trong điện thoại nên <b>không tốn 4G/5G</b>. Ở nhà có Wi-Fi thì tải bài về máy trước. <b>Phân loại:</b> bấm 🏷 ở từng bài để xếp vào nhóm (Bolero, Nhạc trẻ…); bấm tên nhóm ở hàng trên để chỉ xem và phát nhóm đó – hết bài sẽ tự quay lại đầu nhóm. Đang chọn một nhóm mà bấm ➕ thì bài mới tự vào nhóm đó. "⚙ Sửa nhóm" để thêm / xóa nhóm. File video hiện thành khung nhỏ (kéo thanh trên để dời, kéo góc ◢ để chỉnh cỡ); tắt "Video khi chạy" thì xe chạy chỉ nghe tiếng. Bài đã chọn được <b>lưu trong app</b>, lần sau mở là có sẵn (chiếm bộ nhớ máy đúng bằng dung lượng file; bấm 🗑 để xóa bớt).</div>` : '') +
-      (!lcList.length ? `<div style="color:var(--muted);padding:12px 0">Chưa chọn bài nào. Bấm ➕ để chọn file nhạc (MP3) hoặc video (MP4) có sẵn trong máy.</div>`
-        : !vis.length ? `<div style="color:var(--muted);padding:12px 0">Nhóm này chưa có bài. Bấm 🏷 ở từng bài (trong "Tất cả") để xếp vào nhóm, hoặc đang ở nhóm này bấm ➕ chọn bài – bài mới tự vào nhóm.</div>`
-        : `<div class="muList">` + vis.map((i, k)=>{ const f = lcList[i], on = i === lcIdx && muMode === 'local', c = lcCat(f);
-        return `<div data-lp="${i}" style="display:flex;gap:6px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line);cursor:pointer;font-size:14px;${on ? 'color:var(--brand-strong);font-weight:700' : ''}"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${on ? '🔊 ' : (k + 1) + '. '}${lcVideoFile(f) ? '🎬 ' : '🎵 '}${esc(f.name)}</span><span style="color:var(--muted);font-size:12px;white-space:nowrap">${(f.size/1048576).toFixed(1)} MB</span><button class="btn ghost" data-lt="${i}" style="padding:4px 8px;font-size:12px;max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;${c ? 'color:var(--brand-strong)' : ''}">🏷${c ? ' ' + esc(c) : ''}</button><button class="btn ghost" data-ld="${i}" style="padding:4px 8px">🗑</button></div>` +
-          (lcEd === i ? `<div class="muRow" style="padding:6px 0 8px 14px;border-bottom:1px solid var(--line)">` + lcGroups.map(g=>chip(c === g, `data-lg="${esc(g)}"`, esc(g))).join('') + chip(!c, 'data-lg=""', 'Bỏ nhóm') + chip(false, 'data-lx="gm"', '➕ Nhóm mới') + `</div>` : ''); }).join('') + `</div>`);
-  }
-  $('muBody').addEventListener('click', e=>{
-    if (muTab !== 'local') return;
-    const d = e.target.closest('[data-ld]');
-    if (d){ e.stopPropagation(); const i = +d.dataset.ld; lcDel(lcList[i]); delete lcCats[lcKey(lcList[i])]; lcSaveCats(); lcEd = -1; lcList.splice(i, 1);
-      if (i === lcIdx && muMode === 'local'){ lcPause(); if (lcList.length) lcPlay(Math.min(i, lcList.length - 1)); else { muMode = ''; muBar(); ytLayout(); } }
-      else if (i < lcIdx) lcIdx--;
-      renderMusic(); return; }
-    const lt = e.target.closest('[data-lt]'); if (lt){ e.stopPropagation(); const i = +lt.dataset.lt; lcEd = lcEd === i ? -1 : i; renderMusic(); return; }
-    const lg = e.target.closest('[data-lg]'); if (lg){ const f = lcList[lcEd]; if (f){ const g = lg.dataset.lg; if (g) lcCats[lcKey(f)] = g; else delete lcCats[lcKey(f)]; lcSaveCats(); toast(g ? '🏷 Đã xếp vào nhóm "' + g + '"' : 'Đã bỏ nhóm', 1500); } lcEd = -1; renderMusic(); return; }
-    const lf = e.target.closest('[data-lf]'); if (lf){ lcF = lf.dataset.lf; lcEd = -1; lcSaveCats(); renderMusic(); return; }
-    const lgx = e.target.closest('[data-lgx]'); if (lgx){ const g = lgx.dataset.lgx; lcGroups = lcGroups.filter(x=>x !== g); Object.keys(lcCats).forEach(k=>{ if (lcCats[k] === g) delete lcCats[k]; }); if (lcF === g) lcF = ''; if (lcPF === g) lcPF = ''; lcSaveCats(); toast('Đã xóa nhóm "' + g + '"', 2000); renderMusic(); return; }
-    const p = e.target.closest('[data-lp]'); if (p){ lcPF = lcF; lcPlay(+p.dataset.lp); return; }
-    const x = e.target.closest('[data-lx]'); if (!x) return;
-    const k = x.dataset.lx;
-    if (k === 'pick') lcPick();
-    else if (k === 'gm'){ lcGm = !lcGm; renderMusic(); if (lcGm) setTimeout(()=>{ const n = $('lcGn'); if (n) n.focus(); }, 50); }
-    else if (k === 'gadd'){ const nm = String(($('lcGn') || {}).value || '').trim().slice(0, 30); if (!nm){ toast('Nhập tên nhóm', 2000); return; } if (lcGroups.some(g=>g.toLowerCase() === nm.toLowerCase())){ toast('Đã có nhóm "' + nm + '"', 2000); return; } lcGroups.push(nm); if (lcEd >= 0 && lcList[lcEd]){ lcCats[lcKey(lcList[lcEd])] = nm; lcEd = -1; } lcSaveCats(); toast('➕ Đã thêm nhóm "' + nm + '"', 2000); renderMusic(); }
-    else if (k === 'playall'){ const a = lcIdxs(lcF); if (!a.length){ toast('Nhóm này chưa có bài', 2000); return; } lcPF = lcF; lcPlay(muShuffle ? a[Math.floor(Math.random() * a.length)] : a[0]); }
-    else if (k === 'shuf'){ muShuffle = !muShuffle; store.set('muShuf', muShuffle); renderMusic(); }
-    else if (k === 'clear'){ if (!(Date.now() - (window.__lcClr || 0) < 5000)){ window.__lcClr = Date.now(); toast('Bấm "🗑 Xóa danh sách" lần nữa để xóa hết bài đã lưu trong app', 3500); return; } window.__lcClr = 0; lcList.forEach(lcDel); lcCats = {}; lcSaveCats(); if (muMode === 'local'){ lcPause(); muMode = ''; muBar(); ytLayout(); } lcList = []; lcIdx = -1; renderMusic(); }
-  });
-
-  // ---------- 🧩 Sắp xếp màn hình: kéo bảng tốc độ – v42 ----------
-  let sgPos = store.get('signsPos', null), sgDrag = null;
-  function sgApply(){
-    const s = $('signs');
-    if (!sgPos){ s.style.left = ''; s.style.top = ''; return; }
-    const w = s.offsetWidth || 200, hh = s.offsetHeight || 170;
-    let x = Math.max(0, Math.min(innerWidth - w, sgPos.x)), y = Math.max(0, Math.min(innerHeight - hh - 70, sgPos.y));
-    const nt = $('navTop');
-    if (nt && nt.offsetParent){ const n = nt.getBoundingClientRect(); if (y < n.bottom + 6) y = n.bottom + 8; }
-    s.style.left = x + 'px'; s.style.top = y + 'px';
-  }
-  setInterval(()=>{ if (!sgDrag) sgApply(); }, 1000);
-  addEventListener('resize', ()=>setTimeout(sgApply, 300));
-  sgApply();
-  const layBtn = document.createElement('button');
-  layBtn.id = 'layDone'; layBtn.className = 'btn'; layBtn.textContent = '✅ Xong sắp xếp';
-  layBtn.style.cssText = 'display:none;position:fixed;left:50%;transform:translateX(-50%);bottom:150px;z-index:900;padding:12px 20px;font-size:16px;box-shadow:0 4px 16px rgba(0,0,0,.5)';
-  document.body.appendChild(layBtn);
-  function layEdit(on){
-    document.body.classList.toggle('layoutEdit', on);
-    layBtn.style.display = on ? 'block' : 'none';
-    if (on){ document.querySelectorAll('.sheet').forEach(s=>s.classList.remove('show')); toast('Kéo bảng tốc độ và khung video tới chỗ anh muốn, xong bấm ✅', 4000); }
-    ytLayout();
-  }
-  layBtn.onclick = ()=>layEdit(false);
-  $('btnLayout').onclick = ()=>layEdit(true);
-  $('btnLayoutReset').onclick = ()=>{
-    sgPos = null; store.set('signsPos', null); ytPos = null; store.set('ytPos', null); ytBig = false; store.set('ytBig', false); ytW = null; store.set('ytW', null);
-    sgApply(); ytLayout(); toast('Đã đưa bảng tốc độ và khung video về chỗ cũ', 2500);
-  };
-  $('signs').addEventListener('pointerdown', e=>{
-    if (!document.body.classList.contains('layoutEdit')) return;
-    const r = $('signs').getBoundingClientRect();
-    sgDrag = {dx:e.clientX - r.left, dy:e.clientY - r.top};
-    try{ $('signs').setPointerCapture(e.pointerId); }catch(_){}
-    e.preventDefault(); e.stopPropagation();
-  });
-  $('signs').addEventListener('pointermove', e=>{
-    if (!sgDrag) return;
-    const s = $('signs'); s.style.left = (e.clientX - sgDrag.dx) + 'px'; s.style.top = (e.clientY - sgDrag.dy) + 'px';
-  });
-  const sgDrop = ()=>{
-    if (!sgDrag) return; sgDrag = null;
-    const r = $('signs').getBoundingClientRect(); sgPos = {x:Math.round(r.left), y:Math.round(r.top)};
-    store.set('signsPos', sgPos); sgApply(); ytLayout();
-  };
-  $('signs').addEventListener('pointerup', sgDrop); $('signs').addEventListener('pointercancel', sgDrop);
-
-  // ---------- 📻 Radio trực tuyến – v46 ----------
-  var rdList = null, rdCur = null, rdLoading = false, rdFav = store.get('rdFav', []), rdQ = '', rdHls = null;
-  var RD_HOT = /VOV|VOH|XONE|BOLERO|CHẠM|JOY|HANOI|HÀ NỘI|M RADIO|99\.8|MEKONG|CẦN THƠ|VĨNH LONG|AN GIANG|BÌNH DƯƠNG/i;
-  var RD_FIX = [
-    {name:'VOV Giao thông TP.HCM (FM 91)', url:'https:\/\/play.vovgiaothong.vn/live/gthcm/playlist.m3u8', tag:'Giao thông · nhạc', hot:true},
-    {name:'VOV Giao thông Hà Nội', url:'https:\/\/play.vovgiaothong.vn/live/gthn/playlist.m3u8', tag:'Giao thông · nhạc', hot:true},
-    {name:'VOV3 – Âm nhạc', url:'https:\/\/audio-lss.vov.vn/live/vov3.m3u8', tag:'Âm nhạc', hot:true},
-    {name:'VOV1 – Thời sự', url:'https:\/\/str.vov.gov.vn/vovlive/vov1vov5Vietnamese.sdp_aac/playlist.m3u8', tag:'Thời sự', hot:true},
-    {name:'VOV2 – Văn hóa', url:'https:\/\/audio-lss.vov.vn/live/vov2.m3u8', tag:'Văn hóa · giáo dục', hot:true}
-  ];
-  async function rdLoad(force){
-    const c = store.get('rdCache', null);
-    if (!force && c && c.list && Date.now() - c.t < 86400000){ rdList = c.list; return; }
-    rdLoading = true; renderMusic();
-    const hosts = ['de1', 'de2', 'fi1', 'at1'];
-    const paths = ['bycountrycodeexact/VN?hidebroken=true&order=clickcount&reverse=true&limit=120', 'byname/VOH?hidebroken=true&limit=20'];
-    let all = [];
-    for (const p of paths){
-      for (const h of hosts){
-        try{ const r = await fetch('https:\/\/' + h + '.api.radio-browser.info/json/stations/' + p); if (!r.ok) continue; all = all.concat(await r.json()); break; }catch(e){}
-      }
-    }
-    const seen = {}, list = RD_FIX.slice();
-    list.forEach(s=>seen[s.url] = 1);
-    all.forEach(s=>{
-      const u = s.url_resolved || s.url;
-      if (!u || !/^https:/.test(u) || seen[u]) return;
-      if (s.countrycode && s.countrycode !== 'VN') return;
-      seen[u] = 1;
-      list.push({name:String(s.name || '').trim().slice(0, 60), url:u, tag:String(s.tags || '').split(',').filter(Boolean).slice(0, 2).join(' · '), hot:RD_HOT.test(s.name || '')});
-    });
-    rdList = list; rdLoading = false;
-    if (all.length) store.set('rdCache', {t:Date.now(), list});
-  }
-  function rdHlsLoad(){
-    if (window.Hls) return Promise.resolve();
-    if (rdHlsLoad.p) return rdHlsLoad.p;
-    rdHlsLoad.p = new Promise((ok, no)=>{ const s = document.createElement('script'); s.src = 'https:\/\/cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js'; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
-    return rdHlsLoad.p;
-  }
-  function rdStopHls(){ if (rdHls){ try{ rdHls.destroy(); }catch(e){} rdHls = null; } }
-  async function rdPlay(st){
-    if (!st) return;
-    try{ if (ytP && ytP.pauseVideo) ytP.pauseVideo(); }catch(e){}
-    rdStopHls(); lcPause();
-    rdCur = st; muMode = 'radio'; muBar(); $('mbTitle').textContent = '⏳ Đang kết nối: ' + st.name;
-    const isHls = /\.m3u8(\?|$)/i.test(st.url);
-    try{
-      if (isHls && !mAudio.canPlayType('application/vnd.apple.mpegurl')){
-        await rdHlsLoad();
-        if (window.Hls && Hls.isSupported()){
-          rdHls = new Hls(); rdHls.loadSource(st.url); rdHls.attachMedia(mAudio);
-          rdHls.on(Hls.Events.ERROR, (ev, d)=>{ if (d && d.fatal) toast('📻 Đài "' + st.name + '" đang lỗi, anh thử đài khác', 3500); });
-        } else mAudio.src = st.url;
-      } else mAudio.src = st.url;
-      await mAudio.play();
-    }catch(e){ if (rdCur === st) toast('📻 Không mở được "' + st.name + '" – đài có thể đang tắt sóng, thử đài khác.', 4000); }
-    muBar(); if (muTab === 'radio' && $('sheetMusic').classList.contains('show')) renderMusic();
-  }
-  function rdView(){
-    if (!rdList) return [];
-    const q = rdQ.trim().toLowerCase();
-    const L = rdList.filter(s=>!q || s.name.toLowerCase().includes(q) || (s.tag || '').toLowerCase().includes(q));
-    const rank = s=>rdFav.includes(s.url) ? 0 : s.hot ? 1 : 2;
-    return L.map((s, i)=>[s, i]).sort((a, b)=>rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(x=>x[0]);
-  }
-  function rdStep(d){ const V = rdView(); if (!V.length) return; const i = V.findIndex(s=>rdCur && s.url === rdCur.url); rdPlay(V[(i + d + V.length) % V.length]); }
-  function rdRender(box){
-    if (!rdList && !rdLoading){ rdLoad().then(renderMusic).catch(()=>{ rdLoading = false; rdList = RD_FIX.slice(); renderMusic(); }); return; }
-    const V = rdView();
-    box.innerHTML =
-      `<div style="display:flex;gap:6px;margin:8px 0"><input id="rdQ" value="${esc(rdQ)}" placeholder="Tìm đài: VOV, bolero, giao thông…" style="${inpS}"><button class="btn ghost" data-rx="reload" style="padding:8px 12px">↻</button><button class="btn ghost" data-yx="help" style="padding:8px 10px">ℹ️</button></div>` +
-      (rdLoading && !rdList ? '<div style="color:var(--muted);padding:12px 0">Đang tải danh sách đài…</div>' : '') +
-      (muHelp ? `<div class="muHelp">Bấm tên đài để nghe. ⭐ = đài anh thích, luôn nằm trên cùng. Nút ⏮ ⏭ trên thanh nhạc để chuyển đài.</div>` : '') +
-      (V.length ? `<div class="muList">` : '') + V.map(s=>{
-        const on = rdCur && rdCur.url === s.url && muMode === 'radio', fv = rdFav.includes(s.url);
-        return `<div style="display:flex;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)">` +
-          `<div data-rp="${esc(s.url)}" style="flex:1;min-width:0;cursor:pointer"><div style="font-size:14.5px;${on ? 'color:var(--brand-strong);font-weight:700' : ''}">${on ? '🔊 ' : (s.hot ? '📻 ' : '')}${esc(s.name)}</div>` +
-          (s.tag ? `<div style="font-size:12px;color:var(--muted)">${esc(s.tag)}</div>` : '') + `</div>` +
-          `<button class="btn ghost" data-rf="${esc(s.url)}" style="padding:4px 9px;font-size:16px">${fv ? '⭐' : '☆'}</button></div>`;
-      }).join('') + (V.length ? `</div>` : '') +
-      (rdList && !V.length ? '<div style="color:var(--muted);padding:12px 0">Không tìm thấy đài nào.</div>' : '');
-    const qi = $('rdQ');
-    if (qi) qi.oninput = ()=>{ rdQ = qi.value; const pos = qi.selectionStart; renderMusic(); const n = $('rdQ'); if (n){ n.focus(); try{ n.setSelectionRange(pos, pos); }catch(e){} } };
-  }
-  $('muBody').addEventListener('click', e=>{
-    if (muTab !== 'radio') return;
-    const p = e.target.closest('[data-rp]'); if (p){ const s = (rdList || []).find(x=>x.url === p.dataset.rp); if (s) rdPlay(s); return; }
-    const f = e.target.closest('[data-rf]'); if (f){ const u = f.dataset.rf, i = rdFav.indexOf(u); if (i >= 0) rdFav.splice(i, 1); else rdFav.push(u); store.set('rdFav', rdFav); renderMusic(); return; }
-    const x = e.target.closest('[data-rx]'); if (x){ rdList = null; rdLoad(true).then(renderMusic).catch(()=>{ rdLoading = false; rdList = RD_FIX.slice(); renderMusic(); }); }
-  });
-
-  // ---------- 🚦 Kẹt xe: bấm mở Google Maps (lớp giao thông), giữ lâu bật/tắt lớp TomTom – v44 ----------
-  function gmapsTraffic(){
-    const c = last ? {lat:last.lat, lng:last.lon} : map.getCenter();
-    return 'https:\/\/www.google.com/maps/@?api=1&map_action=map&center=' + (+c.lat).toFixed(5) + ',' + (+c.lng).toFixed(5) + '&zoom=14&layer=traffic';
-  }
-  (function(){
-    const bt = $('btnTraffic'); let hold = 0, long = false;
-    bt.title = 'Kẹt xe trên Google Maps (giữ lâu: lớp TomTom)';
-    bt.onclick = ()=>{ if (long){ long = false; return; } window.open(gmapsTraffic(), '_blank'); };
-    bt.addEventListener('pointerdown', ()=>{
-      long = false; clearTimeout(hold);
-      hold = setTimeout(()=>{ long = true; setTraffic(!cfg.traffic); toast(cfg.traffic ? 'Đã bật lớp kẹt xe TomTom trên bản đồ' : 'Đã tắt lớp kẹt xe TomTom', 2500); }, 650);
-    });
-    ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev=>bt.addEventListener(ev, ()=>clearTimeout(hold)));
-    bt.addEventListener('contextmenu', e=>e.preventDefault());
-  })();
-
-  // ---------- 💼 Gom nút công việc vào 1 nút + làm gọn thanh bên phải – v45 ----------
-  (function(){
-    const rb = $('rightbar'); if (!rb || !$('btnChi')) return;
-    const work = document.createElement('button');
-    work.id = 'btnWork'; work.title = 'Công việc';
-    work.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="2.5"/><path d="M8.5 7V5.5A2 2 0 0 1 10.5 3.5h3a2 2 0 0 1 2 2V7M3 13h18"/></svg>';
-    rb.insertBefore(work, $('btnChi'));
-    const pop = document.createElement('div'); pop.id = 'workPop';
-    pop.innerHTML = '<div class="wpTitle">Công việc</div><div class="wpGrid"></div>';
-    document.body.appendChild(pop);
-    const grid = pop.querySelector('.wpGrid');
-    const closeWork = ()=>{ pop.classList.remove('show'); work.classList.remove('on'); };
-    [['btnKhach', 'Khách tôm'], ['btnMua', 'Nhập hàng'], ['btnChi', 'Ghi chi tiêu'], ['btnBook', 'Sổ địa điểm']].forEach(([id, lb])=>{
-      const b = $(id); if (!b) return;
-      const t = document.createElement('div'); t.className = 'wpTile';
-      b.classList.add('wpIcon'); t.appendChild(b);
-      const s = document.createElement('span'); s.textContent = lb; t.appendChild(s);
-      t.addEventListener('click', ()=>{ closeWork(); b.click(); });
-      grid.appendChild(t);
-    });
-    work.onclick = e=>{
-      e.stopPropagation();
-      const on = !pop.classList.contains('show');
-      if (on){ const r = work.getBoundingClientRect(); pop.style.top = Math.max(8, Math.min(innerHeight - 250, r.top - 30)) + 'px'; pop.style.right = (innerWidth - r.left + 10) + 'px'; }
-      pop.classList.toggle('show', on); work.classList.toggle('on', on);
-    };
-    document.addEventListener('pointerdown', e=>{ if (pop.classList.contains('show') && !pop.contains(e.target) && !work.contains(e.target)) closeWork(); }, true);
-  })();
-
-  // ---------- 🚚 Giao hàng J&T (Tín Đạt) – v47: phí ship shop trả + COD, cùng trang Sheet với app bán hàng ----------
-  (function(){
-    const IN = 'width:100%;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--surface-2);color:inherit;font-size:16px;margin:4px 0 10px;font-family:inherit;box-sizing:border-box';
-    const sh = document.createElement('div'); sh.id = 'sheetJt'; sh.className = 'sheet';
-    sh.innerHTML = '<h3>🚚 Giao hàng J&T <button data-jtclose>×</button></h3>' +
-      '<div style="font-size:12.5px;color:var(--muted);margin-bottom:6px">Hóa đơn khách online Tín Đạt. Phí ship shop trả (không cộng nợ khách). Nhập ở đây hay trong app bán hàng đều như nhau.</div>' +
-      '<div id="jtTabs" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px"></div><div id="jtDays" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px"></div>' +
-      '<div id="jtSumG" style="font-size:13px;color:var(--muted);margin:4px 0 6px"></div><div id="jtListG"></div>';
-    const sh1 = document.createElement('div'); sh1.id = 'sheetJt1'; sh1.className = 'sheet';
-    sh1.innerHTML = '<h3>🚚 Phí giao hàng J&T <button data-jtclose>×</button></h3><div id="jtHdG" style="font-size:14px;line-height:1.5;background:var(--surface-2);border-radius:10px;padding:10px;margin-bottom:8px"></div>' +
-      '<div style="font-size:13px;color:var(--muted)">Mã vận đơn J&T</div><input id="jtVdG" autocomplete="off" style="' + IN + '">' +
-      '<div style="font-size:13px;color:var(--muted)">Phí ship shop trả (đ)</div><input id="jtPhiG" inputmode="numeric" placeholder="0" style="' + IN + ';font-size:22px;font-weight:700">' +
-      '<div id="jtPhiQ" style="display:flex;gap:6px;flex-wrap:wrap;margin:-4px 0 10px"></div>' +
-      '<div style="font-size:13px;color:var(--muted)">Tiền COD J&T thu hộ (đ)</div><input id="jtCodG" inputmode="numeric" placeholder="0 = không thu hộ" style="' + IN + '">' +
-      '<div class="row">Đã nhận tiền COD từ J&T <input id="jtNhanG" type="checkbox"></div>' +
-      '<div style="font-size:13px;color:var(--muted);margin-top:8px">Ghi chú</div><input id="jtNoteG" maxlength="300" style="' + IN + '">' +
-      '<div id="jtAiG" style="font-size:12px;color:var(--muted);margin-bottom:8px"></div>' +
-      '<button class="btn" id="jtSaveG" style="width:100%;padding:13px;font-size:16px">Lưu</button>';
-    document.body.appendChild(sh); document.body.appendChild(sh1);
-    [sh, sh1].forEach(s=>s.querySelector('[data-jtclose]').onclick = ()=>s.classList.remove('show'));
-    let jd = null, jDays = 14, jTab = 'chua', jCur = null;
-    const fm = v=>Math.round(+v || 0).toLocaleString('vi-VN'), num = s=>+String(s || '').replace(/\D/g, '') || 0;
-    const btn = (on, txt, attr)=>`<button class="btn ${on ? '' : 'ghost'}" ${attr} style="padding:6px 10px;font-size:13px">${txt}</button>`;
-    async function load(){
-      $('jtListG').innerHTML = '<div style="color:var(--muted);padding:8px 0">Đang tải hóa đơn Tín Đạt…</div>';
-      try{ jd = await server('getJt', khKey, jDays); paint(); }
-      catch(e){ const m = String(e && e.message || e); $('jtListG').innerHTML = '<div style="color:var(--danger-text);padding:8px 0">Không tải được: ' + esc(/BADKEY|NOKEY/.test(m) ? 'mã riêng chưa đúng – mở 🦐 Khách nuôi tôm nhập lại' : m.slice(0, 120)) + '</div>'; }
-    }
-    function paint(){
-      if (!jd) return; const s = jd.sum;
-      $('jtTabs').innerHTML = [['chua', 'Chưa nhập (' + s.chuaNhap + ')'], ['cod', 'COD chưa nhận (' + s.soCod + ')'], ['all', 'Tất cả (' + s.so + ')']].map(t=>btn(jTab === t[0], t[1], `data-jtt="${t[0]}"`)).join('');
-      $('jtDays').innerHTML = [7, 14, 30, 60].map(d=>btn(jDays === d, d + ' ngày', `data-jtd="${d}"`)).join('');
-      $('jtSumG').innerHTML = `Phí ship ${jd.days} ngày: <b style="color:var(--text)">${fm(s.phi)} đ</b> · COD chưa nhận: <b style="color:var(--danger-text)">${fm(s.codChua)} đ</b>`;
-      const l = jd.list.filter(o=>jTab === 'all' || (jTab === 'chua' ? !o.jt : (o.jt && o.jt.cod > 0 && !o.jt.nhan)));
-      $('jtListG').innerHTML = l.length ? l.map(o=>{ const j = o.jt;
-        return `<div data-jtma="${esc(o.ma)}" style="padding:10px 2px;border-bottom:1px solid var(--line);cursor:pointer"><div style="display:flex;justify-content:space-between;gap:8px;font-size:15px"><b>${esc(o.kh || 'Khách lẻ')}</b><span>${fm(o.can)}</span></div>` +
-          `<div style="font-size:12.5px;color:var(--muted)">${esc(o.ma)} · ${esc(o.ngay)} · ${esc(o.kenh)}${o.sdt ? ' · ' + esc(o.sdt) : ''}</div>` +
-          (j ? `<div style="font-size:13px;color:var(--safe-text);margin-top:3px">🚚 ${j.vd ? esc(j.vd) + ' · ' : ''}Phí ${fm(j.phi)}${j.cod ? ' · COD ' + fm(j.cod) + (j.nhan ? ' ✔ đã nhận' : ' – chưa nhận') : ''}</div>` : '<div style="font-size:13px;color:var(--danger-text);margin-top:3px">Chưa nhập phí J&T</div>') + '</div>'; }).join('')
-        : '<div style="color:var(--muted);padding:8px 0">Không có hóa đơn nào.</div>';
-    }
-    sh.addEventListener('click', e=>{
-      const t = e.target.closest('[data-jtt]'); if (t){ jTab = t.dataset.jtt; paint(); return; }
-      const d = e.target.closest('[data-jtd]'); if (d){ jDays = +d.dataset.jtd; load(); return; }
-      const r = e.target.closest('[data-jtma]'); if (r) form(jd.list.find(o=>o.ma === r.dataset.jtma));
-    });
-    function form(o){
-      if (!o) return; jCur = o; const j = o.jt || {}, no = Math.max(0, o.can - o.paid);
-      $('jtHdG').innerHTML = `<b>${esc(o.kh || 'Khách lẻ')}</b>${o.sdt ? ' · ' + esc(o.sdt) : ''}<br>${esc(o.ma)} · ${esc(o.ngay)} · ${esc(o.kenh)}<br>Cần trả <b>${fm(o.can)}</b>${no ? ' · còn nợ <b style="color:var(--danger-text)">' + fm(no) + '</b>' : ' · đã trả đủ'}`;
-      $('jtVdG').value = j.vd || ''; $('jtPhiG').value = j.phi ? fm(j.phi) : '';
-      $('jtCodG').value = o.jt ? (j.cod ? fm(j.cod) : '') : (no ? fm(no) : '');
-      $('jtNhanG').checked = !!j.nhan; $('jtNoteG').value = j.note || '';
-      $('jtAiG').textContent = j.ai ? 'Nhập bởi ' + j.ai + ' · ' + (j.luc || '') + (j.nhan ? ' · COD nhận ' + j.nhan : '') : '';
-      sh.classList.remove('show'); sh1.classList.add('show');
-    }
-    ['jtPhiG', 'jtCodG'].forEach(id=>$(id).addEventListener('input', ()=>{ const v = num($(id).value); $(id).value = v ? fm(v) : ''; }));
-    $('jtPhiQ').innerHTML = [20000, 25000, 30000, 35000, 40000, 50000].map(v=>`<button class="btn ghost" data-jq="${v}" style="padding:6px 9px;font-size:13px">${v / 1000}k</button>`).join('');
-    $('jtPhiQ').onclick = e=>{ const t = e.target.closest('[data-jq]'); if (t) $('jtPhiG').value = fm(+t.dataset.jq); };
-    $('jtSaveG').onclick = async ()=>{
-      const o = jCur; if (!o) return; const b = $('jtSaveG'); b.disabled = true; b.textContent = 'Đang lưu…';
-      try{
-        o.jt = await server('saveJt', khKey, {ma:o.ma, vd:$('jtVdG').value, phi:num($('jtPhiG').value), cod:num($('jtCodG').value), nhan:$('jtNhanG').checked, nhanNgay:(o.jt && o.jt.nhan) || '', note:$('jtNoteG').value});
-        toast('🚚 Đã lưu phí J&T ' + o.ma, 2500); sh1.classList.remove('show'); sh.classList.add('show'); paint(); load();
-      }catch(err){ toast('Lỗi: ' + String(err && err.message || err).slice(0, 100), 4000); }
-      b.disabled = false; b.textContent = 'Lưu';
-    };
-    function open(){
-      if (needKey()) return;
-      document.querySelectorAll('.sheet').forEach(s=>s.classList.remove('show'));
-      sh.classList.add('show'); load();
-    }
-    // ô trong nút 💼 Công việc
-    const grid = document.querySelector('#workPop .wpGrid');
-    const b = document.createElement('button'); b.id = 'btnJt'; b.title = 'Giao hàng J&T'; b.textContent = '🚚'; b.style.cssText = 'font-size:20px;line-height:1'; b.onclick = open;
-    if (grid){
-      const t = document.createElement('div'); t.className = 'wpTile'; b.classList.add('wpIcon'); t.appendChild(b);
-      const s = document.createElement('span'); s.textContent = 'Giao J&T'; t.appendChild(s);
-      t.addEventListener('click', e=>{ if (e.target === b) return; $('workPop').classList.remove('show'); const w = $('btnWork'); if (w) w.classList.remove('on'); open(); });
-      b.addEventListener('click', ()=>{ $('workPop').classList.remove('show'); const w = $('btnWork'); if (w) w.classList.remove('on'); });
-      grid.appendChild(t);
-    } else { const rb = $('rightbar'); if (rb) rb.appendChild(b); }
-    // ô Công việc nhiều hơn → đẩy bảng lên cho khỏi bị che
-    const w0 = $('btnWork'), p0 = $('workPop');
-    if (w0 && p0) w0.addEventListener('click', ()=>{ if (!p0.classList.contains('show')) return; const t0 = parseFloat(p0.style.top) || 8; p0.style.top = Math.max(8, Math.min(innerHeight - p0.offsetHeight - 70, t0)) + 'px'; });
-  })();
-
-  // ---------- Bắt đầu ----------
-  $('btnStart').onclick = ()=>{
-    $('start').style.display = 'none';
-    if (cfg.greet) say(cfg.greet); beep(); keepAwake();
-    if (!navigator.geolocation){ toast('Thiết bị không hỗ trợ GPS', 5000); return; }
-    navigator.geolocation.watchPosition(onPos, onErr, {enableHighAccuracy:true, maximumAge:1000, timeout:15000});
-  };
-  renderSound(); renderPtsToggle(); renderPoints(); renderTrip();
-  // Tự vào app luôn, không cần bấm Bắt đầu. Trình duyệt chặn âm thanh/giữ sáng màn hình tới lần chạm đầu → chạm lần đầu thì bật lại.
-  setTimeout(()=>{ try{ $('btnStart').onclick(); }catch(e){} }, 0);
-  document.addEventListener('pointerdown', function unlockOnce(){ document.removeEventListener('pointerdown', unlockOnce, true); try{ keepAwake(); }catch(e){} try{ beep(); }catch(e){} }, true);
-})();
-</script>
+      `<label class="btn ghost" style="display:block;text-align:center;padding:10px;margin-bottom:8px">📷 Ảnh hóa đơn nhập <input id="nnAnh" type="file" accept="image
+>
 <script>
 (function(){
 var HT_IC={layers:'M12 3 2 8l10 5 10-5z|m2 13 10 5 10-5',volume:'M4 9v6h4l5 4V5L8 9z|M16.5 8.5a5 5 0 0 1 0 7|M19 6a8.5 8.5 0 0 1 0 12',mute:'M4 9v6h4l5 4V5L8 9z|m17 9 5 6M22 9l-5 6',flag:'M5 21V4|M5 4h11l-2 4 2 4H5',traffic:'M11 2h2a3 3 0 0 1 3 3v14a3 3 0 0 1 -3 3h-2a3 3 0 0 1 -3 -3v-14a3 3 0 0 1 3 -3z|M10.5 7a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0|M10.5 12a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0|M10.5 17a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0',music:'M9 18V5l11-2v13|M3 18a3 3 0 1 0 6 0a3 3 0 1 0 -6 0|M14 16a3 3 0 1 0 6 0a3 3 0 1 0 -6 0',charge:'M5 4h7a2 2 0 0 1 2 2v13a2 2 0 0 1 -2 2h-7a2 2 0 0 1 -2 -2v-13a2 2 0 0 1 2 -2z|m9.5 8-2 4h3l-2 4|M14 9h2a2 2 0 0 1 2 2v5a1.5 1.5 0 0 0 3 0V8l-2-2',briefcase:'M5 7h14a2 2 0 0 1 2 2v9a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-9a2 2 0 0 1 2 -2z|M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2|M3 13h18',compass:'M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0|m15.5 8.5-2 5-5 2 2-5z',locate:'M5 12a7 7 0 1 0 14 0a7 7 0 1 0 -14 0|M9.5 12a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0|M12 2v3M12 19v3M2 12h3M19 12h3',plus:'M12 5v14M5 12h14',minus:'M5 12h14',search:'M4 11a7 7 0 1 0 14 0a7 7 0 1 0 -14 0|m20 20-4-4',settings:'M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12|M14 6a2 2 0 1 0 4 0a2 2 0 1 0 -4 0|M8 12a2 2 0 1 0 4 0a2 2 0 1 0 -4 0|M16 18a2 2 0 1 0 4 0a2 2 0 1 0 -4 0',camera:'M4 8h3l2-3h6l2 3h3v11H4z|M8.5 13a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0',warning:'M12 3 2 20h20z|M12 10v4M12 17h.01',home:'M3 11 12 4l9 7|M5 10v10h14V10|M10 20v-5h4v5',field:'M3 20h18|M7 20c0-5 0-8-3-11M7 14c2-3 4-4 6-4M17 20c0-4 1-7 4-9M17 15c-2-2-4-2-6-2',pin:'M12 21s-7-6.5-7-12a7 7 0 0 1 14 0c0 5.5-7 12-7 12z|M9.5 9a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0',route:'M4 19a2 2 0 1 0 4 0a2 2 0 1 0 -4 0|M16 5a2 2 0 1 0 4 0a2 2 0 1 0 -4 0|M8 19h7a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h7',battery:'M4 7h14a2 2 0 0 1 2 2v6a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-6a2 2 0 0 1 2 -2z|M22 11v2M6 10v4M10 10v4',trash:'M4 7h16M10 11v6M14 11v6|m6 7 1 13h10l1-13|M9 7V4h6v3',close:'M6 6l12 12M18 6 6 18',check:'m5 12 5 5 9-10',phone:'M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z',car:'M5 15v-4l2-5h10l2 5v4|M3 15h18v3H3z|M7.5 12h.01M16.5 12h.01',users:'M5.5 8a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0|M2.5 20a6.5 6.5 0 0 1 13 0|M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6',box:'M3 7l9-4 9 4v10l-9 4-9-4z|m3 7 9 4 9-4M12 11v10',wallet:'M5 6h14a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-10a2 2 0 0 1 2 -2z|M3 10h18M16 15h2',bookmark:'M6 3h12v18l-6-4-6 4z',truck:'M2 6h11v10H2z|M13 9h4l4 4v3h-8|M4 17.5a2 2 0 1 0 4 0a2 2 0 1 0 -4 0|M15 17.5a2 2 0 1 0 4 0a2 2 0 1 0 -4 0',play:'M7 4v16l13-8z',pause:'M8 4v16M16 4v16',next:'M5 4v16l11-8zM19 4v16',prev:'M19 4v16L8 12zM5 4v16',cloud:'M7 18h10a4 4 0 0 0 .5-8A6 6 0 0 0 6 9a4.5 4.5 0 0 0 1 9z',edit:'M4 20h4L19 9l-4-4L4 16z|m13.5 6.5 4 4',share:'M3.5 12a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0|M15.5 6a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0|M15.5 18a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0|m8.2 10.8 7.6-3.6M8.2 13.2l7.6 3.6',info:'M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0|M12 11v6M12 7.5h.01',clock:'M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0|M12 7v5l3 2',parking:'M7 3h10a3 3 0 0 1 3 3v12a3 3 0 0 1 -3 3h-10a3 3 0 0 1 -3 -3v-12a3 3 0 0 1 3 -3z|M10 17V7h3a3 3 0 0 1 0 6h-3',video:'M5 6h9a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-9a2 2 0 0 1 -2 -2v-8a2 2 0 0 1 2 -2z|m16 10 5-3v10l-5-3',tag:'M3 12V4h8l10 10-8 8z|M6 8.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0',save:'M5 3h11l3 3v15H5z|M8 3v5h7V3M8 21v-7h8v7',star:'m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z',radio:'M5 8h14a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-8a2 2 0 0 1 2 -2z|m7 8 10-5|M5.5 14a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0|M14 12h4M14 16h4',bell:'M6 16V11a6 6 0 0 1 12 0v5l2 2H4z|M10 21h4',list:'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01',chart:'M4 20V10M10 20V4M16 20v-7M21 20H3',shield:'M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z',link:'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1|M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',store:'M4 9 5.5 4h13L20 9|M4 9h16v2a3 3 0 0 1-5.3 2 3 3 0 0 1-5.4 0A3 3 0 0 1 4 11z|M5 13v8h14v-8M10 21v-5h4v5',shuffle:'M3 7h4l10 10h4M3 17h4l3-3M14 10l3-3h4M18 4l3 3-3 3M18 14l3 3-3 3',refresh:'M20 11a8 8 0 0 0-14-5L4 8M4 4v4h4M4 13a8 8 0 0 0 14 5l2-2M20 20v-4h-4',ban:'M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0|m5.6 5.6 12.8 12.8',chat:'M4 5h16v11H9l-5 4z',lock:'M7 11h10a2 2 0 0 1 2 2v6a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-6a2 2 0 0 1 2 -2z|M8 11V8a4 4 0 0 1 8 0v3',mobile:'M9 2h6a2 2 0 0 1 2 2v16a2 2 0 0 1 -2 2h-6a2 2 0 0 1 -2 -2v-16a2 2 0 0 1 2 -2z|M11 18h2',folder:'M3 6h6l2 2h10v11H3z'};
