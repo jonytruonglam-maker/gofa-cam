@@ -1636,7 +1636,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
   window.addEventListener('message', function (e) {
     var d = e.data;
     if (!d || typeof d !== 'object' || !('gofaVidRes' in d)) return;
-    if (!/(\.googleusercontent\.com|script\.google\.com)$/.test(String(e.origin).replace(/:\d+$/, ''))) return;
+    if (e.origin !== location.origin && !/(\.googleusercontent\.com|script\.google\.com)$/.test(String(e.origin).replace(/:\d+$/, ''))) return;
     var f = BR.cb[d.gofaVidRes]; if (!f) return; delete BR.cb[d.gofaVidRes]; f(d);
   });
   function gofaCall(kind, o, ms) {
