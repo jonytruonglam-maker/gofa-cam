@@ -20,7 +20,8 @@ jobs:
           import json, math, os, sys, time, urllib.request, urllib.parse
           from concurrent.futures import ThreadPoolExecutor
           TS = 0.02
-          LAT0, LAT1, LON0, LON1 = 9.14, 10.16, 105.54, 106.46
+          REGIONS = [(9.14, 10.16, 105.54, 106.46), (10.16, 10.62, 105.62, 106.84)]
+          # 1: Soc Trang, Bac Lieu, Can Tho, Hau Giang, Tra Vinh, nam Vinh Long; 2: bac Vinh Long cu + Tien Giang cu (My Tho, Cai Lay, Cai Be, Go Cong)
           CH = 0.1
           SERVERS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter',
                      'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.private.coffee/api/interpreter']
@@ -109,13 +110,14 @@ jobs:
                   process(json.load(open(src))['elements'])
               else:
                   bbs = []
-                  la = LAT0
-                  while la < LAT1 - 1e-9:
-                      lo = LON0
-                      while lo < LON1 - 1e-9:
-                          bbs.append('%.4f,%.4f,%.4f,%.4f' % (la, lo, min(la + CH, LAT1), min(lo + CH, LON1)))
-                          lo += CH
-                      la += CH
+                  for LAT0, LAT1, LON0, LON1 in REGIONS:
+                      la = LAT0
+                      while la < LAT1 - 1e-9:
+                          lo = LON0
+                          while lo < LON1 - 1e-9:
+                              bbs.append('%.4f,%.4f,%.4f,%.4f' % (la, lo, min(la + CH, LAT1), min(lo + CH, LON1)))
+                              lo += CH
+                          la += CH
                   def job(a):
                       i, bb = a
                       try:
@@ -130,11 +132,11 @@ jobs:
                   print('chunks', len(bbs), 'fail', fails, flush=True)
                   if fails > len(bbs) // 3: raise SystemExit('too many failed chunks')
               os.makedirs(OUT, exist_ok=True)
-              i0, i1 = math.floor(LAT0 / TS), math.floor(LAT1 / TS); j0, j1 = math.floor(LON0 / TS), math.floor(LON1 / TS)
+              boxes = [(math.floor(a / TS), math.floor(b / TS), math.floor(c / TS), math.floor(d / TS)) for a, b, c, d in REGIONS]
               keys = []
               for k, v in sorted(tiles.items()):
                   i, j = map(int, k.split('_'))
-                  if not (i0 <= i < i1 and j0 <= j < j1) or not v['ways']: continue
+                  if not any(i0 <= i < i1 and j0 <= j < j1 for i0, i1, j0, j1 in boxes) or not v['ways']: continue
                   keys.append(k)
                   s = json.dumps(v, ensure_ascii=False, separators=(',', ':'), sort_keys=True)
                   p = os.path.join(OUT, k + '.json')
@@ -142,7 +144,7 @@ jobs:
                       open(p, 'w', encoding='utf-8').write(s)
               for f in os.listdir(OUT):
                   if f.endswith('.json') and f != 'index.json' and f[:-5] not in keys: os.remove(os.path.join(OUT, f))
-              idx = {'ts': TS, 'bbox': [LAT0, LON0, LAT1, LON1], 'keys': keys}
+              idx = {'ts': TS, 'regions': REGIONS, 'keys': keys}
               old = json.load(open(os.path.join(OUT, 'index.json'))) if os.path.exists(os.path.join(OUT, 'index.json')) else {}
               if {k: v for k, v in old.items() if k != 'built'} != idx or not old:
                   idx['built'] = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()); json.dump(idx, open(os.path.join(OUT, 'index.json'), 'w'), separators=(',', ':'))
