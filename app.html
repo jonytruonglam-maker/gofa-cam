@@ -291,6 +291,8 @@
   .leaflet-control-attribution a{color:var(--ink-2)}
   .leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--surface);color:var(--ink);box-shadow:var(--shadow-float)}
   .leaflet-popup-content-wrapper{border-radius:16px}
+  #dataChip{position:absolute;z-index:520;left:50%;bottom:100px;transform:translateX(-50%);display:flex;align-items:center;height:30px;padding:0 12px;border-radius:999px;background:var(--surface);color:var(--ink-2);font:600 12px/16px "Be Vietnam Pro",sans-serif;box-shadow:var(--shadow-float);pointer-events:none;white-space:nowrap}
+  #dataChip.st-ok{display:none}
 </style>
 </head>
 <body>
@@ -828,12 +830,38 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
       catch(e){ if (idx.length <= 1) return; try{ localStorage.removeItem('gofa_rt5_'+idx.shift()); }catch(_){} }
     }
   }
+  var GH_TILES = 'https:\/\/jonytruonglam-maker.github.io/gofa-cam/tiles/', ghIdxP = null, dataSrc = '';
+  function ghIndex(){
+    if (ghIdxP) return ghIdxP;
+    ghIdxP = fetch(GH_TILES + 'index.json', {cache:'no-cache'}).then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(j){ return new Set(j && j.keys ? j.keys : []); }).catch(function(){ ghIdxP = null; return null; });
+    return ghIdxP;
+  }
+  async function ghTile(key){
+    try{
+      const idx = await ghIndex(); if (!idx || !idx.has(key)) return false;
+      const r = await fetch(GH_TILES + key + '.json'); if (!r.ok) return false;
+      const v = await r.json(); if (!v || !v.ways || !v.ways.length) return false;
+      v.t = Date.now(); roadTiles[key] = v; tileToStore(key, v); return true;
+    }catch(e){ return false; }
+  }
+  function dataChipTick(){
+    try{
+      let el = document.getElementById('dataChip');
+      if (!el){ el = document.createElement('div'); el.id = 'dataChip'; el.appendChild(document.createElement('i')); el.appendChild(document.createElement('span')); document.body.appendChild(el); }
+      const st = netState === 'fail' ? ['danger', 'Thiếu dữ liệu đường ở đây'] : netState === 'loading' ? ['warn', 'Đang tải dữ liệu đường'] : ['ok', ''];
+      el.className = 'st-' + st[0]; el.firstChild.className = 'ht-dot ' + (st[0] === 'ok' ? '' : st[0]); el.lastChild.textContent = st[1];
+    }catch(e){}
+  }
+  setInterval(dataChipTick, 2000);
   async function ensureTile(lat, lon){
     const key = tileKey(lat, lon);
     if (roadTiles[key]) return;
     const s = tileFromStore(key); if (s && s.ways && s.ways.length){ roadTiles[key] = s; return; }
     if (tileLoading[key] && Date.now()-tileLoading[key] < 30000) return; // thử lại sau 30 giây
     tileLoading[key] = Date.now();
+    if (await ghTile(key)){ delete tileLoading[key]; netState = 'ok'; dataSrc = 'kho'; if (last) matchRoad(last); return; }
+    dataSrc = 'net';
     const la = Math.floor(lat/TS)*TS, lo = Math.floor(lon/TS)*TS;
     const bb = `${la.toFixed(4)},${lo.toFixed(4)},${(la+TS).toFixed(4)},${(lo+TS).toFixed(4)}`;
     const q = `[out:json][timeout:25];way(${bb})` +
