@@ -11,13 +11,14 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 170
     steps:
       - uses: actions/checkout@v4
       - name: Tao o du lieu duong tu OSM
         run: |
           cat > /tmp/build_tiles.py <<'PYEOF'
           import json, math, os, sys, time, urllib.request, urllib.parse
+          from concurrent.futures import ThreadPoolExecutor
           TS = 0.02
           LAT0, LAT1, LON0, LON1 = 9.14, 10.16, 105.54, 106.46
           CH = 0.1
@@ -38,10 +39,10 @@ jobs:
                   'way(%s)[landuse~"^(residential|commercial|retail)$"];out geom;' % bb +
                   'node(%s)[place~"^(city|town|suburb|quarter|neighbourhood|village)$"];out;' % bb)
 
-          def fetch(q):
+          def fetch(q, start=0):
               data = urllib.parse.urlencode({'data': q}).encode()
               for attempt in range(8):
-                  url = SERVERS[attempt % len(SERVERS)]
+                  url = SERVERS[(start + attempt) % len(SERVERS)]
                   try:
                       req = urllib.request.Request(url, data=data, headers={'User-Agent': 'HoaTieu-tiles/1 (github jonytruonglam-maker/gofa-cam)'})
                       with urllib.request.urlopen(req, timeout=200) as r:
@@ -107,15 +108,27 @@ jobs:
               if src:
                   process(json.load(open(src))['elements'])
               else:
+                  bbs = []
                   la = LAT0
                   while la < LAT1 - 1e-9:
                       lo = LON0
                       while lo < LON1 - 1e-9:
-                          bb = '%.4f,%.4f,%.4f,%.4f' % (la, lo, min(la + CH, LAT1), min(lo + CH, LON1))
-                          print('chunk', bb, flush=True)
-                          process(fetch(query(bb)).get('elements', [])); time.sleep(2)
+                          bbs.append('%.4f,%.4f,%.4f,%.4f' % (la, lo, min(la + CH, LAT1), min(lo + CH, LON1)))
                           lo += CH
                       la += CH
+                  def job(a):
+                      i, bb = a
+                      try:
+                          r = fetch(query(bb), i % len(SERVERS)); print('ok', i + 1, '/', len(bbs), bb, flush=True); return r.get('elements', [])
+                      except Exception as e:
+                          print('FAIL', bb, e, flush=True); return None
+                  fails = 0
+                  with ThreadPoolExecutor(max_workers=4) as ex:
+                      for els in ex.map(job, list(enumerate(bbs))):
+                          if els is None: fails += 1
+                          else: process(els)
+                  print('chunks', len(bbs), 'fail', fails, flush=True)
+                  if fails > len(bbs) // 3: raise SystemExit('too many failed chunks')
               os.makedirs(OUT, exist_ok=True)
               i0, i1 = math.floor(LAT0 / TS), math.floor(LAT1 / TS); j0, j1 = math.floor(LON0 / TS), math.floor(LON1 / TS)
               keys = []
@@ -147,4 +160,5 @@ jobs:
           git add -A tiles
           if git diff --cached --quiet; then echo 'Khong doi'; exit 0; fi
           git commit -m "Cap nhat kho du lieu duong $(date -u +%F)"
+          git pull --rebase origin main
           git push
