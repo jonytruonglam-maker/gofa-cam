@@ -123,7 +123,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
   <div class="row"><div>Đọc biển giới hạn tốc độ<small>Số đọc được đưa vào vòng tốc độ của GOFA</small></div><input type="checkbox" class="sw" data-k="sign"></div>
   <div class="row"><div>Nhận biển khu dân cư<small>Thấy biển R.420 (nền xanh, hình nhà trắng) báo app vào khu dân cư; biển R.421 (có gạch chéo đỏ) báo ra khỏi. App tự đổi giới hạn tốc độ</small></div><input type="checkbox" class="sw" data-k="kdc"></div>
   <div class="row"><div>Tự lưu ảnh biển báo<small>Khi camera thấy hoặc nghi có biển (kể cả lúc chưa chắc), lưu 1 ảnh có khung vàng, giờ, tốc độ, tọa độ. Gửi cho Claude để chỉnh độ nhạy. Tối đa 400 ảnh, ảnh cũ tự xóa</small></div><input type="checkbox" class="sw" data-k="snap"></div>
-  <div class="row"><div>Ảnh biển đã lưu: <b id="snapN">0</b><small>Gửi: chia sẻ 30 ảnh mới nhất qua Zalo/Drive</small></div><button id="snapSend" style="height:40px;padding:0 14px;border-radius:12px;border:0;background:#2ec4b6;color:#04201d;font-weight:600;font-size:14px;margin-left:6px;flex:none">Gửi</button><button id="snapDel" style="height:40px;padding:0 14px;border-radius:12px;border:0;background:#3a4a50;color:#fff;font-weight:600;font-size:14px;margin-left:6px;flex:none">Xóa</button></div>
+  <div class="row"><div>Ảnh biển đã lưu: <b id="snapN">0</b><small>Gửi: đưa ảnh mới lên Google Drive (thư mục GOFA – Video lỗi), 12 ảnh ghép 1 tấm</small></div><button id="snapSend" style="height:40px;padding:0 14px;border-radius:12px;border:0;background:#2ec4b6;color:#04201d;font-weight:600;font-size:14px;margin-left:6px;flex:none">Gửi</button><button id="snapDel" style="height:40px;padding:0 14px;border-radius:12px;border:0;background:#3a4a50;color:#fff;font-weight:600;font-size:14px;margin-left:6px;flex:none">Xóa</button></div>
   <div class="row"><div>Nhận biển cấm vượt<small>Thấy biển: hiện biển + đọc "Cấm vượt"; gặp biển hết cấm vượt thì tắt (nếu không thấy, tự tắt sau 5 phút). Lấn trái khi đang cấm vượt: kêu gấp</small></div><input type="checkbox" class="sw" data-k="ovt"></div>
   <h4>Âm thanh &amp; hiển thị</h4>
   <div class="row"><div>Chỉ hiện phần mặt đường<small>Cắt bớt taplo cho khung gọn (mở bảng này sẽ hiện đủ hình để chỉnh)</small></div><input type="checkbox" class="sw" data-k="crop"></div>
@@ -880,7 +880,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
   }
   function snap(kind, box) {
     if (!cfg.snap || !S.el) return;
-    var now = Date.now(), gap = (kind === 'vongdo' || kind === 'kdc-gan') ? 6000 : 2500;
+    var now = Date.now(), gap = (kind === 'vongdo' || kind === 'kdc-gan') ? 20000 : 2500;
     if (now - (snapLast[kind] || 0) < gap) return;
     snapLast[kind] = now;
     try {
@@ -901,6 +901,18 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
       }, 'image/jpeg', 0.75);
     } catch (e) {}
   }
+  async function snapSheet(list, base) {
+    var cv = document.createElement('canvas'), tw = 480, th = 270, cols = 3, rows = Math.ceil(list.length / cols);
+    cv.width = tw * cols; cv.height = th * rows; var x = cv.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, cv.width, cv.height);
+    for (var i = 0; i < list.length; i++) {
+      var px = (i % cols) * tw, py = Math.floor(i / cols) * th;
+      try { var bm = await createImageBitmap(list[i].blob); x.drawImage(bm, px, py, tw, th); } catch (e) {}
+      x.fillStyle = 'rgba(0,0,0,.7)'; x.fillRect(px, py, 230, 26); x.fillStyle = '#ffeb3b'; x.font = 'bold 17px sans-serif';
+      x.fillText('#' + (base + i + 1) + ' ' + list[i].kind, px + 6, py + 19);
+      x.strokeStyle = '#000'; x.strokeRect(px, py, tw, th);
+    }
+    return cv.toDataURL('image/jpeg', 0.82).split(',')[1];
+  }
   function snapAll(cb) { snapOpen(function (db) { var r = db.transaction('s').objectStore('s').getAll(); r.onsuccess = function () { cb(r.result || []); }; }); }
   setInterval(function () {
     if (!S.setOpen || !$('snapN')) return;
@@ -909,12 +921,31 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
   document.addEventListener('click', function (e) {
     var id = e.target && e.target.id;
     if (id === 'snapSend') {
-      snapAll(function (a) {
-        if (!a.length) { toast('Chưa có ảnh nào'); return; }
-        a = a.slice(-30);
-        var files = a.map(function (s) { return new File([s.blob], 'bien_' + s.kind + '_' + new Date(s.id).toISOString().replace(/[:.]/g, '-').slice(0, 19) + '.jpg', { type: 'image/jpeg' }); });
-        if (navigator.canShare && navigator.canShare({ files: files })) navigator.share({ files: files, title: 'Ảnh biển báo Hoa Tiêu' }).catch(function () {});
-        else files.forEach(function (f, i) { setTimeout(function () { var u = URL.createObjectURL(f), el = document.createElement('a'); el.href = u; el.download = f.name; el.click(); setTimeout(function () { URL.revokeObjectURL(u); }, 3000); }, i * 300); });
+      if (S.snapBusy) { toast('Đang gửi, chờ chút…'); return; }
+      snapAll(async function (a) {
+        a = a.filter(function (s) { return !s.up; });
+        if (!a.length) { toast('Không có ảnh mới để gửi'); return; }
+        S.snapBusy = 1;
+        var dir = 'Anh bien bao ' + new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 16).replace('T', ' ').replace(':', 'h');
+        try {
+          await gofaCall('ping', {}, 15000);
+          var n = Math.ceil(a.length / 12);
+          for (var i = 0; i < n; i++) {
+            let part = a.slice(i * 12, i * 12 + 12);
+            toast('Đang gửi lên Drive ' + (i + 1) + '/' + n + '…', 5000);
+            var b64 = await snapSheet(part, i * 12);
+            await gofaCall('file', { dir: dir, name: 'bien ' + String(i + 1).padStart(2, '0') + '.jpg', type: 'image/jpeg', b64: b64 });
+            part.forEach(function (s) { s.up = Date.now(); });
+            snapOpen(function (db) { var os = db.transaction('s', 'readwrite').objectStore('s'); part.forEach(function (s) { os.put(s); }); });
+          }
+          var csv = 'so,thoi_gian,loai,km_h,lat,lon,x,y,w,h\n' + a.map(function (s, k) { var b = s.box || {}, f3 = function (q) { return q != null ? q.toFixed(3) : ''; }; return [k + 1, new Date(s.id).toISOString(), s.kind, s.spd != null ? Math.round(s.spd * 3.6) : '', s.lat || '', s.lon || '', f3(b.x), f3(b.y), f3(b.w), f3(b.h)].join(','); }).join('\n');
+          await gofaCall('file', { dir: dir, name: 'danh sach.csv', type: 'text/csv', text: csv });
+          toast('Đã gửi ' + a.length + ' ảnh lên Drive, thư mục GOFA – Video lỗi', 6000);
+        } catch (e) {
+          var m = String(e && e.message || e);
+          toast(m.indexOf('NOKEY') >= 0 ? 'Chưa có mã riêng: mở mục Khách nuôi tôm trong app, nhập mã 1 lần' : m.indexOf('BADKEY') >= 0 ? 'Mã riêng sai' : 'Gửi lỗi: ' + m.slice(0, 80), 7000);
+        }
+        S.snapBusy = 0;
       });
     } else if (id === 'snapDel') {
       if (S.snapDelT && Date.now() - S.snapDelT < 5000) {
