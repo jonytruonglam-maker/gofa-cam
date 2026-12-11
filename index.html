@@ -1223,7 +1223,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
     }
     el.style.display = '';
     clearTimeout(S.ovTm); S.ovTm = setTimeout(function () { var e = $('ovs'); if (e) e.style.display = 'none'; }, OV_MS);
-    if (isNew) { if (cfg.voice) speak('Biển cấm vượt'); toast('⛔ Biển cấm vượt', 2500); }
+    if (isNew) { postAll($('gofa').contentWindow, { gofaOvt: 1 }, 3); if (cfg.voice) speak('Biển cấm vượt'); toast('⛔ Biển cấm vượt', 2500); }
   }
   // ---------- Biển hết cấm vượt (DP.133): nền trắng, vạch chéo đen; chỉ dò khi đang cấm vượt ----------
   var EW = 640, ec = document.createElement('canvas'), ex = ec.getContext('2d', { willReadFrequently: true });
@@ -1292,7 +1292,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
       postAll($('gofa').contentWindow, { gofaSignEnd: 1 }, 3);
       if (cfg.voice) speak('Hết mọi lệnh cấm'); toast('✅ Hết mọi lệnh cấm (cấm vượt, giới hạn tốc độ)', 3000);
     } else {
-      if (cfg.voice) speak('Hết đoạn cấm vượt'); toast('✅ Hết đoạn cấm vượt', 2500);
+      postAll($('gofa').contentWindow, { gofaOvt: 2 }, 3); if (cfg.voice) speak('Hết đoạn cấm vượt'); toast('✅ Hết đoạn cấm vượt', 2500);
     }
   }
   function signOk(v, now) {
