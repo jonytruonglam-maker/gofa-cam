@@ -1195,17 +1195,20 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
   // ---------- Biển cấm vượt (P.125): vòng đỏ, trong có xe đen bên trái + xe đỏ bên phải ----------
   var OV_MS = 5 * 60 * 1000;
   function ovCheck(d, mask, x0, y0, w, h, night) {
-    var xa = Math.round(x0 + w * 0.18), xb = Math.round(x0 + w * 0.82), xm = x0 + w / 2;
-    var ya = Math.round(y0 + h * 0.3), yb = Math.round(y0 + h * 0.74), dk = night ? 45 : 80;
-    var lT = 0, lR = 0, lD = 0, rT = 0, rR = 0, rD = 0, br = 0, bn = 0;
-    for (var y = ya; y < yb; y++) for (var x = xa; x < xb; x++) {
-      var k = y * SW + x, L = lum(d, k * 4), isR = mask[k], isD = !isR && L < dk;
+    // P.125 thật: xe ĐỎ bên trái, xe ĐEN bên phải, nền trắng. P.126 (xe tải đỏ to bên trái) chỉ cấm xe tải nên bỏ qua
+    var xa = Math.round(x0 + w * 0.22), xb = Math.round(x0 + w * 0.78), xm = x0 + w / 2;
+    var ya = Math.round(y0 + h * 0.34), yb = Math.round(y0 + h * 0.7), x, y, k, L;
+    var bs = 0, bc = 0;
+    for (y = ya; y < yb; y++) for (x = xa; x < xb; x++) { k = y * SW + x; if (!mask[k]) { L = lum(d, k * 4); if (L > (night ? 60 : 120)) { bs += L; bc++; } } }
+    if (bc < 4) return false;
+    var dk = bs / bc * 0.6, lT = 0, lR = 0, lD = 0, rT = 0, rR = 0, rD = 0;
+    for (y = ya; y < yb; y++) for (x = xa; x < xb; x++) {
+      k = y * SW + x; L = lum(d, k * 4);
+      var isR = mask[k], isD = !isR && L < dk;
       if (x < xm) { lT++; if (isR) lR++; else if (isD) lD++; } else { rT++; if (isR) rR++; else if (isD) rD++; }
-      if (!isR && !isD) { br += L; bn++; }
     }
-    if (!lT || !rT || !bn) return false;
-    var white = br / bn > (night ? 60 : 120);
-    return white && lD / lT > 0.1 && lR / lT < 0.08 && rR / rT > 0.1 && rD / rT < 0.12;
+    var fl = lR / lT, fr = rR / rT;
+    return bc / (lT + rT) > 0.35 && fl > 0.12 && fl < 0.6 && lD / lT < 0.12 && rD / rT > 0.08 && fr < 0.2 && fr < fl * 0.5;
   }
   function ovActive(now) { return S.ovT && now - S.ovT < OV_MS; }
   function ovOk(now) {
@@ -1214,8 +1217,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
     var el = $('ovs');
     if (!el) {
       el = document.createElement('div'); el.id = 'ovs';
-      el.style.cssText = 'position:absolute;left:4px;top:66px;width:44px;height:44px;pointer-events:none;z-index:2';
-      el.innerHTML = '<svg viewBox="0 0 100 100" width="44" height="44"><circle cx="50" cy="50" r="45" fill="#fff" stroke="#e63946" stroke-width="10"/><g transform="translate(18 38)"><rect x="2" y="8" width="26" height="12" rx="3" fill="#111"/><rect x="7" y="2" width="15" height="9" rx="2" fill="#111"/><circle cx="8" cy="21" r="3.5" fill="#111"/><circle cx="22" cy="21" r="3.5" fill="#111"/></g><g transform="translate(52 38)"><rect x="2" y="8" width="26" height="12" rx="3" fill="#e63946"/><rect x="7" y="2" width="15" height="9" rx="2" fill="#e63946"/><circle cx="8" cy="21" r="3.5" fill="#e63946"/><circle cx="22" cy="21" r="3.5" fill="#e63946"/></g></svg>';
+      el.style.cssText = 'position:absolute;left:126px;top:34px;width:40px;height:40px;pointer-events:none;z-index:2';
+      el.innerHTML = '<svg viewBox="0 0 100 100" width="40" height="40"><circle cx="50" cy="50" r="45" fill="#fff" stroke="#e63946" stroke-width="10"/><g transform="translate(18 38)"><rect x="2" y="8" width="26" height="12" rx="3" fill="#e63946"/><rect x="7" y="2" width="15" height="9" rx="2" fill="#e63946"/><circle cx="8" cy="21" r="3.5" fill="#e63946"/><circle cx="22" cy="21" r="3.5" fill="#e63946"/></g><g transform="translate(52 38)"><rect x="2" y="8" width="26" height="12" rx="3" fill="#111"/><rect x="7" y="2" width="15" height="9" rx="2" fill="#111"/><circle cx="8" cy="21" r="3.5" fill="#111"/><circle cx="22" cy="21" r="3.5" fill="#111"/></g></svg>';
       $('camBox').appendChild(el);
     }
     el.style.display = '';
