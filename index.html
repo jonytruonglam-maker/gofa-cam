@@ -636,7 +636,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
     if (rows < 10) return;
     var px = lx.getImageData(0, y0, LW, rows).data;
     var g = new Float32Array(LW * rows), i, n = LW * rows;
-    for (i = 0; i < n; i++) g[i] = 0.45 * px[i * 4] + 0.45 * px[i * 4 + 1] + 0.1 * px[i * 4 + 2];
+    for (i = 0; i < n; i++) { var r0 = px[i * 4], g0 = px[i * 4 + 1], b0 = px[i * 4 + 2], yb = (r0 + g0) * 0.5 - b0 - 40; g[i] = 0.45 * r0 + 0.45 * g0 + 0.1 * b0 + (yb > 0 && r0 > 110 && Math.abs(r0 - g0) < 80 ? yb * 1.5 : 0); }
     var PL = [], PR = [];
     for (var yy = 0; yy < rows; yy++) {
       var fy = (yy + 1) / rows, s = Math.max(2, Math.round(1 + fy * 5)), base = yy * LW, mean = 0;
@@ -722,13 +722,14 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
       x.setLineDash([]);
     }
     if (cfg.draw) {
-      var hy = HOR() + 0.03, by2 = HOOD(), LL = S.lanes.L, RR = S.lanes.R;
+      var hy = HOR() + 0.03, by2 = HOOD(), LL = S.lanes.L, RR = S.lanes.R, wbD = LL && RR ? xAt(RR, by2) - xAt(LL, by2) : 0;
+      if (!(wbD > 0.3 && wbD < 1.3 && xAt(RR, hy) - xAt(LL, hy) > 0)) { LL = null; RR = null; }
       x.beginPath();
       if (LL && RR) { lanePath(x, LL, hy, by2, W, H, false); lanePath(x, RR, hy, by2, W, H, true); x.closePath(); x.fillStyle = 'rgba(46,230,170,.13)'; x.fill(); }
-      else { var hw0 = 0.03 * W, hw1 = 0.23 * W; x.moveTo(cfg.cx * W - hw0, hy * H); x.lineTo(cfg.cx * W + hw0, hy * H); x.lineTo(cfg.cx * W + hw1, by2 * H); x.lineTo(cfg.cx * W - hw1, by2 * H); x.closePath(); x.setLineDash([lw * 3, lw * 3]); x.strokeStyle = 'rgba(255,255,255,.35)'; x.lineWidth = lw; x.stroke(); x.setLineDash([]); }
+      else if (0) { var hw0 = 0.03 * W, hw1 = 0.23 * W; x.moveTo(cfg.cx * W - hw0, hy * H); x.lineTo(cfg.cx * W + hw0, hy * H); x.lineTo(cfg.cx * W + hw1, by2 * H); x.lineTo(cfg.cx * W - hw1, by2 * H); x.closePath(); x.setLineDash([lw * 3, lw * 3]); x.strokeStyle = 'rgba(255,255,255,.35)'; x.lineWidth = lw; x.stroke(); x.setLineDash([]); }
       ['L', 'R'].forEach(function (k) {
         var Ln = S.lanes[k];
-        if (!Ln) return;
+        if (!Ln || !LL || !RR) return;
         var bad = S.ldNow && ((k === 'L' && S.ldNow < 0) || (k === 'R' && S.ldNow > 0));
         x.strokeStyle = bad ? '#ff3b4a' : 'rgba(46,230,170,.9)'; x.lineWidth = lw * 2.2;
         var ya = HOR() + 0.03;
