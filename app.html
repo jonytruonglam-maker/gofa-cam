@@ -1041,6 +1041,10 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
     say((u ? 'Đã chỉnh, trong khu dân cư' : 'Đã chỉnh, ngoài khu dân cư') + (curLimit ? ', tốc độ ' + curLimit : ''));
     toast((u ? '🏘 Trong khu dân cư' : '🌾 Ngoài khu dân cư') + ' – app lưu đoạn 3 km tới để lần sau tự biết. Bấm lại để đổi.', 4000);
   }
+  function signUp(t){
+    try { if (!last || !window.google || !google.script || !google.script.run) return; google.script.run.withFailureHandler(function(){}).addSign(t, last.lat, last.lon, deviceId); } catch (x) {}
+  }
+  window.addEventListener('message', function(e){ var d = e.data; if (!d || typeof d !== 'object' || !d.gofaOvt || cfg.cam === false) return; if (String(e.origin).indexOf('github.io') < 0) return; signUp(+d.gofaOvt === 1 ? 'cam_vuot' : 'het_cam_vuot'); });
   function kdcCamSet(u){
     if (cfg.zone !== 'auto' || kdcMan) return;
     kdcCam = {u:u, odo:trip.dist || 0};
@@ -2667,8 +2671,8 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
   function camRemember(v){ try{ if (!last) return; var L = store.get('camSigns', []), now = Date.now(), hit = null; for (var i = 0; i < L.length; i++){ if (L[i].v === v && dist(L[i], last) < 150 && now - L[i].t > 600000 && !L[i].sent){ hit = L[i]; break; } } if (hit){ hit.sent = 1; report('speed', +last.lat.toFixed(6), +last.lon.toFixed(6), 'v=' + v + (last.spd > 1.5 ? ';h=' + Math.round(heading) : '') + ';cam=1'); } else if (!L.some(function(x){ return x.v === v && dist(x, last) < 150 && now - x.t < 600000; })) L.push({v: v, lat: last.lat, lon: last.lon, t: now}); if (L.length > 300) L = L.slice(-300); store.set('camSigns', L); }catch(e){} }
   function camApply(){ if (CS && !limitMine && trip.dist - CS.odo < 3000 && Date.now() - CS.t < 1200000){ curLimit = CS.v; limitEstimated = false; limitTT = false; limitHere = false; limitCam = true; } else limitCam = false; }
   window.addEventListener('message', function(e){ var d = e.data; if (!d || typeof d !== 'object' || !d.gofaSign || cfg.cam === false) return; if (String(e.origin).indexOf('github.io') < 0) return; var v = +d.gofaSign; if (!(v >= 5 && v <= 130)) return; CS = {v: v, t: Date.now(), odo: trip.dist || 0}; camRemember(v); if (!limitMine){ curLimit = v; limitEstimated = false; limitTT = false; limitHere = false; limitCam = true; renderLimit(); } });
-  window.addEventListener('message', function(e){ var d = e.data; if (!d || typeof d !== 'object' || !d.gofaZone || cfg.cam === false) return; if (String(e.origin).indexOf('github.io') < 0) return; kdcCamSet(+d.gofaZone === 1); });
-  window.addEventListener('message', function(e){ var d = e.data; if (!d || typeof d !== 'object' || !d.gofaSignEnd || cfg.cam === false) return; if (String(e.origin).indexOf('github.io') < 0) return; CS = null; if (limitCam && !limitMine){ limitCam = false; curLimit = null; limitEstimated = false; } try{ renderLimit(); }catch(x){} });
+  window.addEventListener('message', function(e){ var d = e.data; if (!d || typeof d !== 'object' || !d.gofaZone || cfg.cam === false) return; if (String(e.origin).indexOf('github.io') < 0) return; signUp(+d.gofaZone === 1 ? 'kdc_vao' : 'kdc_ra'); kdcCamSet(+d.gofaZone === 1); });
+  window.addEventListener('message', function(e){ var d = e.data; if (!d || typeof d !== 'object' || !d.gofaSignEnd || cfg.cam === false) return; if (String(e.origin).indexOf('github.io') < 0) return; signUp('het_moi_lenh'); CS = null; if (limitCam && !limitMine){ limitCam = false; curLimit = null; limitEstimated = false; } try{ renderLimit(); }catch(x){} });
   window.addEventListener('message', function(e){ var d = e.data; if (!d || typeof d !== 'object' || !d.gofaVid) return; if (String(e.origin).indexOf('github.io') < 0) return;
     var rep = function(r){ try{ window.top.postMessage({gofaVidRes: d.id, ok: r.ok, data: r.data, err: r.err}, '*'); }catch(x){} };
     var fn = d.gofaVid === 'start' ? 'vidStart' : d.gofaVid === 'file' ? 'vidFile' : d.gofaVid === 'ping' ? 'ping' : '';
