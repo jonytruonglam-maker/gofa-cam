@@ -293,7 +293,7 @@
   .leaflet-popup-content-wrapper{border-radius:16px}
   #dataChip{position:absolute;z-index:520;left:50%;bottom:100px;transform:translateX(-50%);display:flex;align-items:center;height:30px;padding:0 12px;border-radius:999px;background:var(--surface);color:var(--ink-2);font:600 12px/16px "Be Vietnam Pro",sans-serif;box-shadow:var(--shadow-float);pointer-events:none;white-space:nowrap}
   #dataChip.st-ok{display:none}
-  #signs{width:260px;height:190px} #limit{width:88px;height:88px;border-width:11px;font-size:calc(42px * var(--ns));padding-top:2px} #limit.unknown{font-size:26px} #limit small{bottom:1px;font-size:10px} #speed{left:96px;top:8px;width:auto;min-width:104px;height:72px;padding:0 12px 0 14px;border:0;border-radius:16px;background:var(--surface);color:var(--ink);box-shadow:var(--shadow-float);justify-content:flex-start;gap:4px} #speed::after{content:'km/h';font-family:"Be Vietnam Pro",system-ui,sans-serif;font-size:14px;font-weight:600;color:var(--muted);align-self:flex-end;margin-bottom:16px} #speed.over{background:var(--danger);border:0;color:var(--on-danger)} #speed.over::after{color:rgba(255,255,255,.85)} #signs #road{position:absolute;left:0;top:98px;transform:none;font-size:16px;font-weight:800;padding:8px 14px;border-radius:999px;max-width:min(260px,calc(100vw - 104px))} #signs #kdc{position:absolute;left:0;top:142px;transform:none;width:auto;pointer-events:auto;background:var(--surface);border-radius:999px;padding:4px 12px 4px 4px;box-shadow:var(--shadow-float);white-space:nowrap} #signs #kdc svg{width:32px;height:32px;display:inline-block;vertical-align:middle;margin:0 6px 0 0;filter:none} #signs #kdc small,body.light #signs #kdc small{display:inline;font-size:13px;font-weight:600;color:var(--ink);text-shadow:none;vertical-align:middle} #signbar{top:212px} #workPop{width:236px} #workPop .wpGrid.v84{grid-template-columns:repeat(3,1fr)} #btnTraffic.wpIcon{pointer-events:auto} </style>
+  #signs{width:260px;height:190px} #limit{width:88px;height:88px;border-width:11px;font-size:calc(42px * var(--ns));padding-top:2px} #limit.unknown{font-size:26px} #limit small{bottom:1px;font-size:10px} #speed{left:96px;top:8px;width:auto;min-width:104px;height:72px;padding:0 12px 0 14px;border:0;border-radius:16px;background:var(--surface);color:var(--ink);box-shadow:var(--shadow-float);justify-content:flex-start;gap:4px} #speed::after{content:'km/h';font-family:"Be Vietnam Pro",system-ui,sans-serif;font-size:14px;font-weight:600;color:var(--muted);align-self:flex-end;margin-bottom:16px} #speed.over{background:var(--danger);border:0;color:var(--on-danger)} #speed.over::after{color:rgba(255,255,255,.85)} #signs #road{position:absolute;left:0;top:98px;transform:none;font-size:16px;font-weight:800;padding:8px 14px;border-radius:999px;max-width:calc(100vw - 92px);box-sizing:border-box} #signs #road.two{display:-webkit-box!important;white-space:normal;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.2;border-radius:16px;padding:6px 12px} #signs #kdc{position:absolute;left:0;top:142px;transform:none;width:auto;pointer-events:auto;background:var(--surface);border-radius:999px;padding:4px 12px 4px 4px;box-shadow:var(--shadow-float);white-space:nowrap} #signs #kdc svg{width:32px;height:32px;display:inline-block;vertical-align:middle;margin:0 6px 0 0;filter:none} #signs #kdc small,body.light #signs #kdc small{display:inline;font-size:13px;font-weight:600;color:var(--ink);text-shadow:none;vertical-align:middle} #signbar{top:212px} #workPop{width:236px} #workPop .wpGrid.v84{grid-template-columns:repeat(3,1fr)} #btnTraffic.wpIcon{pointer-events:auto} </style>
 </head>
 <body>
 <div id="map"></div>
@@ -952,7 +952,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
   }
   // ---------- Tự nhận biết khu đông dân cư (theo mật độ đường hẻm/nội ô quanh xe) ----------
   let autoUrban = null, zoneVotes = 0, zoneT = 0, zoneChangeT = 0;
-  var limitZone = false, kdcMan = null, kdcCam = null, kdcCellM = null, kdcSaveT = 0, zoneWhy = '';
+  var limitZone = false, kdcMan = null, kdcCam = null, kdcNet = null, ovtNet = null, kdcCellM = null, kdcSaveT = 0, zoneWhy = '';
   const MINOR = {residential:1, living_street:1, service:1, unclassified:1};
   var KC = 0.003;
   var kdcGrid = store.get('kdcGrid', {});
@@ -995,13 +995,13 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
   function updateZone(p){
     if (Date.now() - zoneT < 4000) return; zoneT = Date.now();
     if (kdcMan && (trip.dist || 0) - kdcMan.odo > 3000) kdcMan = null;
-    if (kdcCam && (trip.dist || 0) - kdcCam.odo > (kdcCam.u ? 5000 : 3000)) kdcCam = null;
+    if (kdcCam && (trip.dist || 0) - kdcCam.odo > (kdcCam.u ? 5000 : 3000)) kdcCam = null; if (kdcNet && (trip.dist || 0) - kdcNet.odo > (kdcNet.u ? 5000 : 3000)) kdcNet = null;
     const k = kdcKey(p), c = kdcGrid[k];
     let u = null, why = '';
     kdcCellM = c && c.m != null ? !!c.m : null;
     if (kdcMan){ u = kdcMan.u; why = 'anh chỉnh tay'; if (p.spd > 1.5){ kdcMark(p, u); kdcSave(); } }
     else if (kdcCam && kdcCellM === null){ u = kdcCam.u; why = 'camera thấy biển'; if (p.spd > 1.5 && !(c && c.m != null)){ kdcGrid[k] = {u:u ? 20 : 0, r:u ? 0 : 20, t:Date.now()}; kdcSave(); } }
-    else if (c && c.m != null){ u = !!c.m; why = 'đã lưu theo anh chỉnh'; }
+    else if (c && c.m != null){ u = !!c.m; why = 'đã lưu theo anh chỉnh'; } else if (kdcNet){ u = kdcNet.u; why = 'biển đã ghi trên mạng'; }
     else {
       const d = zoneDetect(p);
       if (d && d.sure){
@@ -1015,7 +1015,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
     zoneWhy = why;
     if (autoUrban === null){ autoUrban = u; if (last) matchRoad(last); return; }
     if (u !== autoUrban){
-      if (kdcMan || kdcCam || ++zoneVotes >= 2){
+      if (kdcMan || kdcCam || kdcNet || ++zoneVotes >= 2){
         autoUrban = u; zoneVotes = 0; zoneChangeT = Date.now();
         if (last) matchRoad(last);
         if (cfg.zone === 'auto' && p.spd > 3) say((u ? 'Vào khu dân cư' : 'Ra khỏi khu dân cư') + (limitZone && curLimit ? ', tốc độ tối đa ' + curLimit : ''));
@@ -1035,19 +1035,19 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
   function kdcToggle(){
     if (cfg.zone !== 'auto'){ toast('Cài đặt đang khóa vùng – vào Cài đặt chọn lại Tự nhận biết', 3000); return; }
     const u = !isUrban();
-    kdcMan = {u:u, odo:trip.dist || 0}; kdcCam = null; autoUrban = u; zoneVotes = 0; zoneT = 0; zoneWhy = 'anh chỉnh tay';
+    kdcMan = {u:u, odo:trip.dist || 0}; kdcCam = null; kdcNet = null; autoUrban = u; zoneVotes = 0; zoneT = 0; zoneWhy = 'anh chỉnh tay';
     if (last){ kdcMark(last, u); kdcSave(true); matchRoad(last); }
     renderKdc();
     say((u ? 'Đã chỉnh, trong khu dân cư' : 'Đã chỉnh, ngoài khu dân cư') + (curLimit ? ', tốc độ ' + curLimit : ''));
     toast((u ? '🏘 Trong khu dân cư' : '🌾 Ngoài khu dân cư') + ' – app lưu đoạn 3 km tới để lần sau tự biết. Bấm lại để đổi.', 4000);
   }
-  function signUp(t){
-    try { if (!last || !window.google || !google.script || !google.script.run) return; google.script.run.withFailureHandler(function(){}).addSign(t, last.lat, last.lon, deviceId); } catch (x) {}
+  /* ---------- 🌐 Biển trên mạng (camera đã thấy từ 2 lần, trang BienCamera) ---------- */ var netSigns = [], netSignAt = null, netSignT = 0, netSignBusy = false, netHit = {}; function netSignsLoad(p){ if (netSignBusy || cfg.netSigns === false || !window.google || !google.script || !google.script.run) return; const now = Date.now(); if (now - netSignT < 60000) return; if (netSignAt && dist(netSignAt, p) < 2000 && now - netSignT < 1800000) return; netSignBusy = true; netSignT = now; const at = {lat:p.lat, lon:p.lon}; google.script.run.withSuccessHandler(function(r){ netSignBusy = false; if (r && r.length != null){ netSigns = r; netSignAt = at; } }) .withFailureHandler(function(){ netSignBusy = false; }).getSigns(p.lat, p.lon, 5); } function netSignsCheck(p){ if (ovtNet && (trip.dist || 0) - ovtNet.odo > 5000) ovtNet = null; if (cfg.netSigns === false || !netSigns.length || !(p.spd > 3)) return; const now = Date.now(); for (const s of netSigns){ if (s.hd == null || Math.abs(s.lat - p.lat) > 0.0006 || Math.abs(s.lon - p.lon) > 0.0006) continue; if (dist(p, s) > 45) continue; let df = Math.abs(heading - s.hd) % 360; df = Math.min(df, 360 - df); if (df > 45) continue; if (netHit[s.id] && now - netHit[s.id] < 600000) continue; netHit[s.id] = now; netSignApply(s.loai); } } function netSignApply(t){ if (t === 'kdc_vao' || t === 'kdc_ra'){ kdcNetSet(t === 'kdc_vao'); return; } if (t === 'cam_vuot'){ ovtNet = {odo:trip.dist || 0}; return; } const had = !!ovtNet; ovtNet = null; if (t === 'het_cam_vuot'){ if (had) say('Hết đoạn cấm vượt'); return; } if (t === 'het_moi_lenh'){ let cl = had; if (CS && !limitMine){ CS = null; if (limitCam){ limitCam = false; curLimit = null; } cl = true; if (last) matchRoad(last); } if (cl) say('Hết mọi lệnh cấm'); } } function kdcNetSet(u){ if (cfg.zone !== 'auto' || kdcMan || kdcCam) return; kdcNet = {u:u, odo:trip.dist || 0}; if (kdcCellM !== null) return; zoneWhy = 'biển đã ghi trên mạng'; zoneVotes = 0; zoneT = 0; if (autoUrban !== u){ autoUrban = u; zoneChangeT = Date.now(); if (last) matchRoad(last); say((u ? 'Vào khu dân cư' : 'Ra khỏi khu dân cư') + (limitZone && curLimit ? ', tốc độ tối đa ' + curLimit : '')); } renderKdc(); } /* ---------- Tên đường: thu chữ, viết tắt, 2 dòng nếu vẫn dài ---------- */ function shortRoad(n){ return String(n).normalize('NFC').replace(/^Quốc lộ\s*/i, 'QL ').replace(/^Tỉnh lộ\s*/i, 'TL ').replace(/^Đường tỉnh\s*/i, 'ĐT ').replace(/^Hương lộ\s*/i, 'HL ').replace(/^Đường huyện\s*/i, 'ĐH ').replace(/^Đường\s+/i, '').replace(/\s+-\s+/g, ' · '); } function fitRoad(rd){ const kd = $('kdc'); if (!rd){ if (kd) kd.style.top = ''; if (kd) delete kd.dataset.rw; return; } if (!rd.parentNode || rd.parentNode.id !== 'signs') return; const key = rd.textContent + '|' + innerWidth; if (rd.dataset.fk === key) return; rd.style.fontSize = ''; rd.classList.remove('two'); rd.title = ''; const full = rd.textContent; let fs = 16; while (rd.scrollWidth > rd.clientWidth + 1 && fs > 13){ fs--; rd.style.fontSize = fs + 'px'; } if (rd.scrollWidth > rd.clientWidth + 1){ const sh = shortRoad(full); if (sh !== full){ rd.textContent = sh; rd.title = full; } } if (rd.scrollWidth > rd.clientWidth + 1) rd.classList.add('two'); rd.dataset.fk = rd.textContent + '|' + innerWidth; if (kd) kd.style.top = (rd.offsetTop + rd.offsetHeight + 6) + 'px'; } function signUp(t){
+    try { if (!last || !window.google || !google.script || !google.script.run) return; google.script.run.withFailureHandler(function(){}).addSign(t, last.lat, last.lon, deviceId, last.spd > 1.5 ? Math.round(heading) : null); } catch (x) {}
   }
-  window.addEventListener('message', function(e){ var d = e.data; if (!d || typeof d !== 'object' || !d.gofaOvt || cfg.cam === false) return; if (String(e.origin).indexOf('github.io') < 0) return; signUp(+d.gofaOvt === 1 ? 'cam_vuot' : 'het_cam_vuot'); });
+  window.addEventListener('message', function(e){ var d = e.data; if (!d || typeof d !== 'object' || !d.gofaOvt || cfg.cam === false) return; if (String(e.origin).indexOf('github.io') < 0) return; signUp(+d.gofaOvt === 1 ? 'cam_vuot' : 'het_cam_vuot'); if (+d.gofaOvt !== 1) ovtNet = null; });
   function kdcCamSet(u){
     if (cfg.zone !== 'auto' || kdcMan) return;
-    kdcCam = {u:u, odo:trip.dist || 0};
+    kdcCam = {u:u, odo:trip.dist || 0}; kdcNet = null;
     if (kdcCellM !== null) return;
     zoneWhy = 'camera thấy biển'; zoneVotes = 0; zoneT = 0;
     if (autoUrban !== u){
@@ -1468,7 +1468,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
         if (!items.some(i=>i.k==='no_stopping')) items.push({k:'no_stopping', label:'Trên cầu: cấm dừng đỗ'});
       }
     }
-    const sig = (roadName||'') + '|' + items.map(i=>i.k).join(',');
+    if (ovtNet && !items.some(i=>i.k==='no_overtake')) items.push({k:'no_overtake', label:'Cấm vượt (biển đã ghi)'}); const sig = (roadName||'') + '|' + items.map(i=>i.k).join(',');
     if (sig !== lastWaySig){
       const prev = lastWaySig.split('|')[1] || '';
       if (items.some(i=>i.k==='no_overtake') && prev.indexOf('no_overtake') < 0 && p.spd > 3) say(SIGN_INFO.no_overtake.say);
@@ -1514,7 +1514,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
       const d = 1000/111320, r = heading*Math.PI/180;
       ensureTile(p.lat + d*Math.cos(r), p.lon + d*Math.sin(r)/Math.cos(p.lat*Math.PI/180));
     }
-    updateZone(p);
+    netSignsLoad(p); netSignsCheck(p); updateZone(p);
     matchRoad(p);
   }
   function renderLimit(){
@@ -1525,7 +1525,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
     else { el.className='unknown'; el.innerHTML = '--<small>' + (netState==='fail' ? 'mất dữ liệu' : netState==='loading' ? 'đang tải' : 'chưa có số') + '</small>'; }
     renderKdc();
     const rd = $('road');
-    if (roadName){ rd.textContent = roadName; rd.style.display='block'; } else rd.style.display='none';
+    if (roadName){ if (rd.dataset.n !== roadName){ rd.textContent = roadName; rd.dataset.n = roadName; } rd.style.display='block'; fitRoad(rd); } else { rd.style.display='none'; rd.dataset.n = ''; fitRoad(null); }
     if (roadName && roadName !== lastRoadName){
       if (cfg.sayRoad && lastRoadName) say('Bạn đang đi vào ' + roadName + (curLimit? ', tốc độ tối đa ' + curLimit : ''));
       lastRoadName = roadName;
@@ -2155,9 +2155,9 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
   $('q').addEventListener('keydown', e=>{ if (e.key === 'Enter'){ clearTimeout(sTimer); const v = $('q').value.trim(); if (v) search(v); } });
 
   
-  const VA = {rec:null, on:false, auto:null, shut:null};
+  const VA = {rec:null, on:false, auto:null, shut:null, nat:false, natT:null};
   const VA_MIC = `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="3" width="7" height="11" rx="3.5"/><path d="M3 11a6.5 6.5 0 0 0 13 0M9.5 17.5V21M6.5 21h6"/><path d="M19 2.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z" fill="currentColor" stroke-width="1.2"/></svg>`;
-  const VA_HINTS = ['Tìm đường đến chợ Sóc Trăng', 'Trạm sạc gần nhất', 'Cây xăng gần đây', 'Về nhà', 'Xe tôi đỗ ở đâu', 'Dừng dẫn đường'];
+  const VA_HINTS = ['Tìm đường đến chợ Sóc Trăng', 'Trạm sạc gần nhất', 'Còn bao xa', 'Nhắc lại', 'Tìm đường khác', 'Tốc độ tối đa', 'Pin còn bao nhiêu', 'Bài tiếp theo', 'Tắt tiếng', 'Lưu chỗ đỗ xe', 'Về nhà', 'Xe tôi đỗ ở đâu', 'Dừng dẫn đường', 'Anh làm được gì'];
   (function vaCss(){
     const st = document.createElement('style');
     st.textContent = `
@@ -2197,6 +2197,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
   #vaPanel .va-st span{display:block;font-size:13px;color:var(--muted);margin-top:2px}
   #vaPanel .va-x{flex:none;width:44px;height:44px;border-radius:50%;border:0;background:var(--surface-2);color:var(--ink-2);display:flex;align-items:center;justify-content:center;cursor:pointer}
   #vaPanel .va-text{min-height:24px;margin:12px 2px 6px;font-size:17px;font-weight:600}
+  #vaPanel .va-perm{display:block;width:100%;height:44px;margin:2px 0 8px;border-radius:12px;border:0;background:var(--brand);color:var(--on-brand);font-family:inherit;font-size:15px;font-weight:700;cursor:pointer}
   #vaPanel .va-hints{display:flex;gap:8px;overflow-x:auto;padding:4px 0 2px;scrollbar-width:none}
   #vaPanel .va-hints::-webkit-scrollbar{display:none}
   #vaPanel .va-hints button{flex:none;height:38px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink);font-family:inherit;font-size:14px;font-weight:500;white-space:nowrap;cursor:pointer}
@@ -2217,17 +2218,19 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
       `<div class="va-st"><b id="vaTitle">Trợ lý Hoa Tiêu</b><span id="vaSub"></span></div>` +
       `<button class="va-x" data-va="close" aria-label="Đóng">✖</button></div>` +
       `<div id="vaText" class="va-text"></div>` +
+      `<button id="vaPerm" class="va-perm" data-va="perm" style="display:none">Mở cài đặt quyền của Hoa Tiêu</button>` +
       `<div class="va-hints">` + VA_HINTS.map(h=>`<button data-vh="${esc(h)}">${esc(h)}</button>`).join('') + `</div>`;
     document.body.appendChild(p);
     p.onclick = e=>{
       const b = e.target.closest('[data-va],[data-vh]'); if (!b) return;
       if (b.dataset.vh){ vaStop(); vaRun(b.dataset.vh); return; }
       if (b.dataset.va === 'close'){ vaClose(); return; }
+      if (b.dataset.va === 'perm'){ try{ window.HoaTieuApp.openAppSettings(); }catch(x){ toast('Vào Cài đặt điện thoại, Ứng dụng, Hoa Tiêu, Quyền, Micro', 5000); } return; }
       if (b.dataset.va === 'mic'){ if (VA.on) vaStop(); else vaListen(); }
     };
     return p;
   }
-  function vaSet(t, s){ vaPanel(); $('vaTitle').textContent = t; if (s != null) $('vaSub').textContent = s; }
+  function vaSet(t, s){ vaPanel(); $('vaTitle').textContent = t; if (s != null) $('vaSub').textContent = s; const pb = $('vaPerm'); if (pb) pb.style.display = 'none'; }
   function vaOpen(){
     const p = vaPanel(); clearTimeout(VA.shut);
     $('results').style.display = 'none'; $('q').blur();
@@ -2240,12 +2243,53 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
     const p = $('vaPanel'); if (p) p.classList.remove('listen');
     const r = VA.rec; VA.rec = null;
     if (r){ try{ r.abort(); }catch(e){} }
+    clearTimeout(VA.natT);
+    if (VA.nat){ VA.nat = false; try{ window.HoaTieuApp.stopListen(); }catch(e){} }
   }
   function vaDone(msg, keep){
     vaSet(msg, ''); say(msg); clearTimeout(VA.shut);
     if (!keep) VA.shut = setTimeout(()=>{ if (!VA.on) vaClose(); }, 3500);
   }
+  function vaNative(){ try{ const h = window.HoaTieuApp; return !!(h && typeof h.listen === 'function'); }catch(e){ return false; } }
+  function vaIsApk(){ try{ const h = window.HoaTieuApp; return !!(h && h.isApp && h.isApp()); }catch(e){ return false; } }
+  const VA_ERR = {'not-allowed':'Chưa cho phép dùng micro. Cho phép Micro trong cài đặt trình duyệt rồi thử lại.',
+    'service-not-allowed':'Máy chưa cho dùng nhận giọng nói.', 'no-speech':'Không nghe thấy gì. Chạm micro để nói lại.',
+    'network':'Mạng yếu, chưa nhận được giọng nói.', 'audio-capture':'Không mở được micro.',
+    'busy':'Micro đang bận. Chờ một chút rồi chạm micro lại.',
+    'no-service':'Điện thoại chưa có dịch vụ nhận giọng nói. Mở CH Play cài hoặc cập nhật ứng dụng Google rồi thử lại.'};
+  function vaErr(c, nat){
+    if (c === 'aborted') return;
+    if (nat && c === 'not-allowed'){
+      vaSet('Chưa cho phép micro', 'Chạm nút dưới đây, chọn Quyền, Micro, Cho phép. Xong quay lại chạm micro.');
+      const pb = $('vaPerm'); if (pb) pb.style.display = '';
+      return;
+    }
+    vaSet('Chưa nghe được', VA_ERR[c] || ('Lỗi nhận giọng nói: ' + c + '. Chạm micro để thử lại.'));
+  }
+  window.addEventListener('message', function(e){
+    const d = e.data; if (!d || typeof d !== 'object' || d.htVoice !== 1) return;
+    if (e.source !== window && e.source !== window.parent && e.source !== window.top) return;
+    if (!VA.nat) return;
+    if (d.ev === 'start'){ vaSet('Đang nghe…', 'Ví dụ: tìm đường đến chợ Sóc Trăng'); return; }
+    if (d.ev === 'partial'){ $('vaText').textContent = String(d.text || ''); return; }
+    clearTimeout(VA.natT); VA.nat = false; VA.on = false;
+    $('btnVoice').classList.remove('on'); vaPanel().classList.remove('listen');
+    if (d.ev === 'final'){ const t = String(d.text || '').trim(); if (t) vaRun(t); else vaSet('Chạm micro để nói', ''); return; }
+    vaErr(String(d.code || ''), true);
+  });
   function vaListen(){
+    if (vaNative()){
+      vaStop(); clearTimeout(VA.shut);
+      VA.nat = true; VA.on = true; $('btnVoice').classList.add('on'); vaPanel().classList.add('listen');
+      vaSet('Đang mở micro…', 'Ví dụ: tìm đường đến chợ Sóc Trăng'); $('vaText').textContent = '';
+      VA.natT = setTimeout(()=>{ if (VA.nat){ vaStop(); vaSet('Chưa nghe được', 'Chạm micro để nói lại.'); } }, 25000);
+      try{ window.HoaTieuApp.listen(); }catch(e){ vaStop(); vaSet('Không mở được micro', String(e && e.message || e)); }
+      return;
+    }
+    if (vaIsApk()){
+      vaSet('Cần cài bản Hoa Tiêu mới', 'Bản Hoa Tiêu trên máy chưa nghe được giọng nói. Cài bản 1.2 rồi thử lại. Trong lúc chờ, chạm một gợi ý bên dưới.');
+      return;
+    }
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR){
       vaSet('Máy chưa hỗ trợ nghe ở đây', 'Chạm một gợi ý bên dưới, hoặc chạm ô tìm kiếm rồi bấm micro trên bàn phím.');
@@ -2267,10 +2311,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
     };
     r.onerror = e=>{
       err = true;
-      const m = {'not-allowed':'Chưa cho phép dùng micro. Cho phép Micro trong cài đặt trình duyệt rồi thử lại.',
-        'service-not-allowed':'Máy chưa cho dùng nhận giọng nói.', 'no-speech':'Không nghe thấy gì. Chạm micro để nói lại.',
-        'network':'Mạng yếu, chưa nhận được giọng nói.', 'audio-capture':'Không mở được micro.'};
-      if (e.error !== 'aborted') vaSet('Chưa nghe được', m[e.error] || ('Lỗi: ' + e.error));
+      vaErr(e.error, false);
     };
     r.onend = ()=>{
       const mine = VA.rec === r;
@@ -2298,6 +2339,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
       else vaDone('Chưa lưu chỗ đỗ xe.', true);
       return;
     }
+    if (await vaExtra(n, mp)) return;
     if (/^(.* )?(ve|toi|den|di ve) nha( minh| toi| em| rieng)?$/.test(n)) return vaBook('home', 'nhà');
     if (/(ve|toi|den) (cong ty|co quan|van phong)$/.test(n)) return vaBook('work', 'công ty');
     const QK = [['ev', /tram sac|sac pin|sac xe|cho sac|tru sac|cay sac/], ['fuel', /cay xang|tram xang|do xang|xang dau/],
@@ -2322,6 +2364,134 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
     m = n.match(/^(?:hay |giup (?:toi|em|minh|anh) )?(?:tim kiem|tim|kiem|tra|xem) (.+)$/);
     const q = m ? (mp.same ? mp.o.slice(n.length - m[1].length).join('').trim() : m[1]) : mp.o.join('');
     vaClose(); $('q').value = q; say('Đang tìm ' + q); search(q);
+  }
+  function vaSayDist(t){ return String(t || '').replace(/(\d+)\.(\d+)/, '$1 phẩy $2').replace(/\s*km$/, ' ki lô mét').replace(/\s*m$/, ' mét'); }
+  function vaSayTime(h, m){ return h + ' giờ' + (m ? ' ' + (m < 10 ? '0' + m : m) : ''); }
+  function vaMuPlaying(){ return muMode === 'yt' ? ytPlaying : muMode === 'local' ? !lcVid.paused : ((muMode === 'drive' || muMode === 'radio') && !mAudio.paused); }
+  function vaVol(dir){
+    const h = window.HoaTieuApp;
+    if (h && typeof h.volume === 'function'){
+      let v = -1; try{ h.volume(dir); v = h.volume(dir); }catch(e){}
+      if (v >= 0){ vaDone('Âm lượng ' + v + ' phần trăm.'); return; }
+    }
+    vaDone(dir > 0 ? 'Anh bấm nút tăng âm lượng bên hông điện thoại nhé.' : 'Anh bấm nút giảm âm lượng bên hông điện thoại nhé.', true);
+  }
+  async function vaExtra(n, mp){
+    const kmh = last && last.spd != null ? Math.round(last.spd * 3.6) : null;
+    if (/^(thoi|huy|bo qua|khong|khong co gi|thoi khong can|dong lai|tat tro ly)( nha| nhe| di)?$/.test(n)){ vaClose(); return true; }
+    if (/(lam duoc (gi|nhung gi)|giup duoc gi|tro giup|cac lenh|noi duoc (gi|nhung gi)|huong dan (su dung|cach dung))/.test(n)){
+      vaDone('Anh có thể nói: tìm đường đến một nơi, trạm sạc gần nhất, còn bao xa, nhắc lại, tìm đường khác, tốc độ tối đa, đang ở đường nào, mấy giờ rồi, pin còn 60, tắt tiếng, to lên, bài tiếp theo, bản đồ 2D, lưu chỗ đỗ xe, khẩn cấp.', true);
+      return true;
+    }
+    if (/(con bao xa|con bao nhieu (km|ki lo met|cay so|cay)|con xa (khong|ko|chua)|bao lau (nua )?(thi )?(toi|den)|con bao lau|(may|khi nao|luc nao) (thi )?(toi|den) (noi|nha)?|gio (toi|den) noi)/.test(n)){
+      if (!nav){ vaDone('Đang không dẫn đường. Anh nói tìm đường đến một nơi nhé.', true); return true; }
+      const parts = $('navRemain').textContent.split(' · ');
+      const tm = (parts[1] || '').match(/(\d{1,2}):(\d{2})/);
+      const kt = (parts[2] || '').match(/(\d+) phút/);
+      vaDone('Còn ' + vaSayDist(parts[0]) + ', khoảng ' + $('navEta').textContent + (tm ? ', tới nơi lúc ' + vaSayTime(+tm[1], +tm[2]) : '') + (kt ? ', đường đang kẹt thêm ' + kt[1] + ' phút' : '') + '.', true);
+      return true;
+    }
+    if (/(nhac lai|lap lai|re o dau|re cho nao|re dau|sap re|di huong nao|di duong nao tiep|tiep theo (la gi|di dau)|buoc tiep)/.test(n) || (nav && /(^| )noi lai$/.test(n))){
+      if (!nav){ vaDone('Đang không dẫn đường.', true); return true; }
+      const tx = $('navText').textContent; vaDone(vaSayDist($('navDist').textContent) + ' nữa, ' + tx.charAt(0).toLowerCase() + tx.slice(1) + '.', true);
+      return true;
+    }
+    if (/^(noi lai|nghe lai)$/.test(n)){ vaListen(); return true; }
+    if (/(tim duong khac|duong khac|tuyen khac|tranh ket|tim lai duong|doi duong)/.test(n)){
+      if (!nav){ vaDone('Đang không dẫn đường.', true); return true; }
+      vaClose(); reroute(); return true;
+    }
+    if (/(toc do toi da|gioi han toc do|toc do cho phep|duoc chay (bao nhieu|toi da|may)|chay toi da|toi da bao nhieu|bien toc do)/.test(n)){
+      vaDone((curLimit ? 'Tốc độ tối đa ' + curLimit + ' ki lô mét giờ' + (limitEstimated ? ', theo ước tính' : '') : 'Chưa biết tốc độ tối đa ở đoạn này') + (kmh != null ? '. Anh đang chạy ' + kmh + '.' : '.'), true);
+      return true;
+    }
+    if (/(dang chay (bao nhieu|may|nhanh)|toc do (hien tai|bay gio|cua (toi|minh|xe))|chay nhanh (bao nhieu|khong)|xe dang chay bao nhieu)/.test(n)){
+      vaDone(kmh != null ? 'Anh đang chạy ' + kmh + ' ki lô mét giờ' + (curLimit ? ', tối đa ' + curLimit + '.' : '.') : 'Chưa có GPS.', true);
+      return true;
+    }
+    if (/(dang o duong nao|duong (gi|nao) (day|vay|nay)|day la duong (gi|nao)|(toi|minh|em|anh|xe) dang o dau|dang o cho nao|o dau (day|vay)$)/.test(n)){
+      vaDone(roadName ? 'Anh đang ở ' + roadName + '.' : 'Chưa biết tên đường ở đây.', true);
+      return true;
+    }
+    if (/(may gio roi|bay gio (la )?may gio|may gio (rui|vay|the)|gio la may gio|xem gio)/.test(n)){
+      const d = new Date(); vaDone('Bây giờ là ' + vaSayTime(d.getHours(), d.getMinutes()) + '.', true);
+      return true;
+    }
+    if (/(pin con bao nhieu|con bao nhieu pin|pin (the nao|sao roi|ra sao)|xem pin|chay (duoc|them) bao xa|con chay duoc bao)/.test(n)){
+      const b = batNow();
+      vaDone(b == null ? 'Chưa có số pin. Anh nói pin còn bao nhiêu phần trăm, ví dụ pin còn 60.' : 'Pin khoảng ' + Math.round(b) + ' phần trăm, chạy được chừng ' + Math.round(b * evRange() * 0.01) + ' ki lô mét.', true);
+      return true;
+    }
+    let mm = n.match(/pin (?:con |dang |bay gio |hien tai |la )*(\d{1,3}) ?(?:%|phan tram)?/);
+    if (mm && +mm[1] <= 100){
+      setBat(+mm[1]);
+      vaDone('Đã lưu pin ' + (+mm[1]) + ' phần trăm, chạy được chừng ' + Math.round(+mm[1] * evRange() * 0.01) + ' ki lô mét.');
+      return true;
+    }
+    if (/(tat (tieng|am thanh|giong|loa|doc)|im (lang|di)|dung noi|khong (noi|doc) nua)/.test(n)){
+      vaClose();
+      if (cfg.sound){ say('Đã tắt tiếng.'); setTimeout(()=>{ cfg.sound = false; saveCfg(); renderSound(); }, 1800); }
+      toast('🔇 Đã tắt tiếng. Nói bật tiếng để nghe lại.', 3000);
+      return true;
+    }
+    if (/(bat (tieng|am thanh|giong|loa|doc)|mo (tieng|am thanh|loa))/.test(n)){
+      cfg.sound = true; saveCfg(); renderSound(); vaDone('Đã bật tiếng.');
+      return true;
+    }
+    if (/(to (len|hon|them|nua|ra)|lon (len|hon|them)|tang (am luong|tieng|loa)|am luong (to|lon|len|cao)|noi to)/.test(n)){ vaVol(1); return true; }
+    if (/(nho (lai|xuong|hon|bot|di)|giam (am luong|tieng|loa)|bot (tieng|am luong|loa)|am luong (nho|xuong|thap)|noi nho)/.test(n)){ vaVol(-1); return true; }
+    if (/(bai (tiep|ke|sau|khac)|chuyen bai|qua bai|doi bai|next)/.test(n)){
+      if (!muMode){ vaDone('Chưa mở nhạc.', true); return true; }
+      vaClose(); muNext(); return true;
+    }
+    if (/(bai (truoc|cu|hoi nay)|quay lai bai|lui bai)/.test(n)){
+      if (!muMode){ vaDone('Chưa mở nhạc.', true); return true; }
+      vaClose(); muPrev(); return true;
+    }
+    if (/(tat nhac|dung nhac|ngung nhac|tam dung|tat bai|dung bai|tat video)/.test(n)){
+      if (muMode && vaMuPlaying()) $('mbPlay').onclick();
+      vaClose(); return true;
+    }
+    if (/(mo nhac|bat nhac|nghe nhac|phat nhac|choi nhac|tiep tuc (nhac|phat|bai)|mo bai|mo radio|nghe radio)/.test(n)){
+      if (muMode && !vaMuPlaying()){ $('mbPlay').onclick(); vaClose(); return true; }
+      if (muMode){ vaDone('Nhạc đang phát.'); return true; }
+      vaClose(); openMusic(); return true;
+    }
+    if (/(ban do|che do|xem) (3d|3 d|ba chieu|3 chieu|ba d)/.test(n)){
+      cfg.tilt = true; saveCfg(); $('tiltOn').checked = true; M3.fail = 0; m3Sync();
+      vaDone(nav ? 'Đã bật bản đồ 3D.' : 'Đã bật bản đồ 3D. Bản đồ 3D hiện khi dẫn đường.');
+      return true;
+    }
+    if (/(ban do|che do|xem) (2d|2 d|hai chieu|2 chieu|hai d|phang)|tat (ban do )?(3d|ba chieu)/.test(n)){
+      cfg.tilt = false; saveCfg(); $('tiltOn').checked = false; m3Sync(); vaDone('Đã chuyển bản đồ 2D.');
+      return true;
+    }
+    if (/(phong to|zoom (in|to|lon|vao)|lai gan|nhin gan)/.test(n)){ vaClose(); $('btnIn').onclick(); return true; }
+    if (/(thu nho|zoom (out|nho|ra)|nhin xa|ra xa)/.test(n)){ vaClose(); $('btnOut').onclick(); return true; }
+    if (/((luu|nho|ghi|danh dau) (lai )?(cho|vi tri|noi) (do|dau)( xe)?|(toi|minh|em) (dang )?(do|dau) xe (o )?(day|cho nay))/.test(n)){
+      if (!last){ vaDone('Chưa có vị trí GPS.', true); return true; }
+      saveParking(last); vaDone('Đã lưu chỗ đỗ xe.'); return true;
+    }
+    if (/(luu|ghi|danh dau|them) (lai )?(cho nay|dia diem nay|noi nay|vi tri nay|day)/.test(n)){
+      if (!last){ vaDone('Chưa có vị trí GPS.', true); return true; }
+      vaClose(); bookEdit(null, {name:roadName || 'Chỗ đã lưu', lat:+last.lat.toFixed(6), lon:+last.lon.toFixed(6)});
+      say('Anh đặt tên rồi bấm lưu nhé.'); return true;
+    }
+    if (/(ve vi tri (xe|cua (toi|minh|xe))|vi tri (cua )?(toi|minh|xe)|dinh vi)/.test(n)){ vaClose(); $('btnLocate').onclick(); return true; }
+    if (/(^| )(sos|khan cap|cap cuu|cuu (toi|voi|giup|em)|goi cuu)( |$)/.test(n)){
+      vaClose(); $('sos').onclick(); say('Đã mở bảng khẩn cấp. Anh chọn người cần gọi hoặc nhắn.'); return true;
+    }
+    if (/^(?:dang |minh dang |toi dang |da )?(?:o )?(trong|vao) khu dan cu( roi)?$/.test(n) || /^(?:dang |minh dang |toi dang |da )?(?:o )?(ngoai|ra khoi|het) khu dan cu( roi)?$/.test(n)){
+      const u = /(trong|vao) khu dan cu/.test(n);
+      if (cfg.zone !== 'auto'){ vaDone('Cài đặt đang khóa vùng, vào Cài đặt chọn lại tự nhận biết.', true); return true; }
+      vaClose(); if (isUrban() !== u) kdcToggle(); else say(u ? 'Đang tính là trong khu dân cư rồi.' : 'Đang tính là ngoài khu dân cư rồi.');
+      return true;
+    }
+    if (/(camera|ca me ra|may quay)/.test(n)){
+      vaDone('Camera bật hoặc tắt bằng nút máy ảnh ở cạnh trái màn hình.', true);
+      return true;
+    }
+    return false;
   }
   function vaBook(grp, label){
     const b = bookSorted().find(x=>x.grp === grp);
@@ -2672,7 +2842,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
   function camApply(){ if (CS && !limitMine && trip.dist - CS.odo < 3000 && Date.now() - CS.t < 1200000){ curLimit = CS.v; limitEstimated = false; limitTT = false; limitHere = false; limitCam = true; } else limitCam = false; }
   window.addEventListener('message', function(e){ var d = e.data; if (!d || typeof d !== 'object' || !d.gofaSign || cfg.cam === false) return; if (String(e.origin).indexOf('github.io') < 0) return; var v = +d.gofaSign; if (!(v >= 5 && v <= 130)) return; CS = {v: v, t: Date.now(), odo: trip.dist || 0}; camRemember(v); if (!limitMine){ curLimit = v; limitEstimated = false; limitTT = false; limitHere = false; limitCam = true; renderLimit(); } });
   window.addEventListener('message', function(e){ var d = e.data; if (!d || typeof d !== 'object' || !d.gofaZone || cfg.cam === false) return; if (String(e.origin).indexOf('github.io') < 0) return; signUp(+d.gofaZone === 1 ? 'kdc_vao' : 'kdc_ra'); kdcCamSet(+d.gofaZone === 1); });
-  window.addEventListener('message', function(e){ var d = e.data; if (!d || typeof d !== 'object' || !d.gofaSignEnd || cfg.cam === false) return; if (String(e.origin).indexOf('github.io') < 0) return; signUp('het_moi_lenh'); CS = null; if (limitCam && !limitMine){ limitCam = false; curLimit = null; limitEstimated = false; } try{ renderLimit(); }catch(x){} });
+  window.addEventListener('message', function(e){ var d = e.data; if (!d || typeof d !== 'object' || !d.gofaSignEnd || cfg.cam === false) return; if (String(e.origin).indexOf('github.io') < 0) return; signUp('het_moi_lenh'); CS = null; ovtNet = null; if (limitCam && !limitMine){ limitCam = false; curLimit = null; limitEstimated = false; } try{ renderLimit(); }catch(x){} });
   window.addEventListener('message', function(e){ var d = e.data; if (!d || typeof d !== 'object' || !d.gofaVid) return; if (String(e.origin).indexOf('github.io') < 0) return;
     var rep = function(r){ try{ window.top.postMessage({gofaVidRes: d.id, ok: r.ok, data: r.data, err: r.err}, '*'); }catch(x){} };
     var fn = d.gofaVid === 'start' ? 'vidStart' : d.gofaVid === 'file' ? 'vidFile' : d.gofaVid === 'ping' ? 'ping' : '';
