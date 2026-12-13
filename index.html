@@ -117,6 +117,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
   <div class="row"><div>Báo "Đèn xanh rồi"<small>Khi đang dừng đèn đỏ</small></div><input type="checkbox" class="sw" data-k="tl"></div>
   <div class="row"><div>Cảnh báo người đi bộ / xe đạp trong làn<small>Khi chạy dưới 40 km/h</small></div><input type="checkbox" class="sw" data-k="ped"></div>
   <div class="row"><div>Tự chỉnh khoảng cách<small>Mỗi lần chạy chậm lại rồi dừng sau một ô tô (tắt nếu đã chỉnh tay)</small></div><input type="checkbox" class="sw" data-k="acal"></div>
+  <div class="row"><div>Tạm ngưng cảnh báo khi hình mờ/chói<small>Chỉ ngưng khi hình mờ thật (kính bẩn, mưa, sương) hoặc lóa trắng gần hết hình kéo dài vài giây. Nắng, đèn xe ngược chiều không còn làm tắt. Tắt mục này thì camera luôn cảnh báo</small></div><input type="checkbox" class="sw" data-k="blur"></div>
   <div class="row"><div>🌡 Máy nóng thì tự tắt camera, mát lại tự bật<small>Đoán độ nóng qua tốc độ xử lý của máy (trình duyệt không đọc được nhiệt độ)</small></div><input type="checkbox" class="sw" data-k="heat"></div>
   <div class="row"><div>Tự tiết kiệm pin / đỡ nóng máy<small>Giảm tải khi pin dưới 25%, máy chậm, đứng yên; tắt camera khi đứng yên 10 phút</small></div><input type="checkbox" class="sw" data-k="eco"></div>
   <h4>Biển tốc độ</h4>
@@ -151,7 +152,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
   function $(id) { return document.getElementById(id); }
 
   // ---------- Cài đặt ----------
-  var DEF = { heat: 1, up: 1, upWifi: 1, fcw: 1, hw: 1, go: 1, ldw: 1, ldwMin: 50, voice: 1, beep: 1, draw: 1, fNorm: 0.69, cx: 0.5, hor2: 0, hood: 0, big: 0, sign: 1, kdc: 1, ovt: 1, snap: 1, tl: 1, ped: 1, acal: 1, eco: 1, crop: 1, size: 0 };
+  var DEF = { heat: 1, up: 1, upWifi: 1, fcw: 1, hw: 1, go: 1, ldw: 1, ldwMin: 50, voice: 1, beep: 1, draw: 1, fNorm: 0.69, cx: 0.5, hor2: 0, hood: 0, big: 0, sign: 1, kdc: 1, ovt: 1, snap: 1, blur: 1, tl: 1, ped: 1, acal: 1, eco: 1, crop: 1, size: 0 };
   function HOR() { return cfg.hor2 || S.ah || (vh() > vw() ? 0.36 : 0.45); }
   function HOOD() { var h = cfg.hood || (vh() > vw() ? 0.52 : 0.88); return Math.max(h, HOR() + 0.1); }
   var cfg = Object.assign({}, DEF);
@@ -781,19 +782,28 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
     }
     laneAssess(now);
   }
-  // hình mờ / chói (kính bẩn, mưa, ngược nắng): độ sắc nét so với độ tương phản thấp hẳn → tạm ngưng cảnh báo, không đoán bừa
+  // hình mờ / chói (kính bẩn, mưa, sương, lóa trắng): độ sắc nét so với tương phản cục bộ (ô 8×8) thấp hẳn → tạm ngưng cảnh báo.
+  // 13/12: chỉ xét mặt đường + hàng cây (bỏ trời), bỏ điểm lóa trắng, so với tương phản cục bộ nên nắng gắt / mặt trời / đèn pha không làm tắt;
+  // phải xấu liên tục ~5 giây mới ngưng. cfg.blur = 0: không bao giờ ngưng.
   function frameQuality(LH, now) {
-    var ya = Math.floor(LH * 0.05), yb = Math.floor(LH * Math.min(0.97, HOOD()));
-    if (yb - ya < 8) return;
-    var d = lx.getImageData(0, ya, LW, yb - ya).data, n = LW * (yb - ya), Lm = new Float32Array(n), i, sm = 0, s2 = 0, gx = 0, c = 0;
-    for (i = 0; i < n; i++) { var l = 0.45 * d[i * 4] + 0.45 * d[i * 4 + 1] + 0.1 * d[i * 4 + 2]; Lm[i] = l; sm += l; s2 += l * l; }
-    for (var y = 0; y < yb - ya; y++) for (var x = 2; x < LW; x++) { gx += Math.abs(Lm[y * LW + x] - Lm[y * LW + x - 2]); c++; }
-    var mean = sm / n, sd = Math.sqrt(Math.max(0, s2 / n - mean * mean)), q = gx / c / (sd + 5);
+    if (cfg.blur === 0) { S.qBad = 0; S.blurOn = false; return; }
+    var ya = Math.floor(LH * Math.max(0.03, HOR() - 0.08)), yb = Math.floor(LH * Math.min(0.97, HOOD())), R = yb - ya;
+    if (R < 16) return;
+    var d = lx.getImageData(0, ya, LW, R).data, n = LW * R, Lm = new Float32Array(n), i, m = 0, gx = 0, c = 0, v = 0, vc = 0, x, y;
+    for (i = 0; i < n; i++) { var l = 0.45 * d[i * 4] + 0.45 * d[i * 4 + 1] + 0.1 * d[i * 4 + 2]; Lm[i] = l; if (l < 232) m++; }
+    for (y = 0; y < R; y++) for (x = 2; x < LW; x++) { var la = Lm[y * LW + x], lb = Lm[y * LW + x - 2]; if (la < 232 && lb < 232) { gx += Math.abs(la - lb); c++; } }
+    for (var by = 0; by + 8 <= R; by += 8) for (var bx = 0; bx + 8 <= LW; bx += 8) {
+      var bs = 0, bs2 = 0, bk = 0;
+      for (y = by; y < by + 8; y++) for (x = bx; x < bx + 8; x++) { var lv = Lm[y * LW + x]; if (lv < 232) { bs += lv; bs2 += lv * lv; bk++; } }
+      if (bk >= 40) { v += bs2 - bs * bs / bk; vc += bk; }
+    }
+    var bad, q = 0, sd = 0;
+    if (m < n * 0.25 || c < 50 || vc < 200) bad = true;
+    else { sd = Math.sqrt(v / vc); q = gx / c / (sd + 4); bad = q < 0.15 || sd < 2.5; }
     S.qual = q;
-    var bad = q < 0.19 || sd < 8;
-    S.qBad = Math.max(0, Math.min(10, (S.qBad || 0) + (bad ? 1 : -2)));
-    if (!S.blurOn && S.qBad >= 8) { S.blurOn = true; if (!S.blurT || now - S.blurT > 120000) toast('Hình camera mờ/chói (kính bẩn, mưa, ngược nắng) – tạm ngưng cảnh báo camera', 4000); S.blurT = now; }
-    else if (S.blurOn && S.qBad <= 0) S.blurOn = false;
+    S.qBad = Math.max(0, Math.min(24, (S.qBad || 0) + (bad ? 1 : -2)));
+    if (!S.blurOn && S.qBad >= 20) { S.blurOn = true; if (!S.blurT || now - S.blurT > 120000) toast('Hình camera mờ/chói (kính bẩn, mưa, ngược nắng) – tạm ngưng cảnh báo camera', 4000); S.blurT = now; }
+    else if (S.blurOn && S.qBad <= 12) S.blurOn = false;
   }
   function fitLine(P, sg) {
     var n = P.length;
