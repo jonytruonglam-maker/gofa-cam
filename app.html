@@ -137,6 +137,9 @@
   .muRow>*{flex:none;white-space:nowrap}
   .muList{max-height:30vh;overflow-y:auto;overscroll-behavior:contain;border:1px solid #2a3138;border-radius:10px;padding:0 8px;margin-bottom:6px}
   .muHelp{font-size:12px;color:#9aa4ad;margin:4px 0 6px;line-height:1.4}
+  .muMore{border:1px dashed var(--line,#2a3138);border-radius:12px;padding:8px;margin:6px 0}
+  .muMore .muWrap{display:flex;flex-wrap:wrap;gap:6px}
+  .muEd{display:flex;flex-wrap:wrap;gap:6px;padding:6px 0 8px 14px;border-bottom:1px solid var(--line)}
   .sheet h3{margin:0 0 12px;font-size:18px;display:flex;justify-content:space-between;align-items:center}
   .sheet h3 button{background:none;border:0;color:#aaa;font-size:24px;cursor:pointer}
   .row{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid #262c34;font-size:15px;gap:10px}
@@ -534,7 +537,7 @@
   <button class="btn ghost" id="mbOpen" style="padding:7px 9px">☰</button>
   <button class="btn ghost" id="mbClose" style="padding:7px 9px">✕</button>
 </div>
-<div id="ytHolder" style="position:fixed;left:-9999px;top:0;width:320px;height:180px;z-index:720;border-radius:12px;overflow:hidden;background:#000;display:flex;flex-direction:column;box-shadow:0 4px 16px rgba(0,0,0,.5)"><div id="ytHandle" style="display:none;height:26px;flex:none;align-items:center;gap:4px;padding:0 4px 0 10px;background:#1b2329;color:var(--muted);font-size:12px;touch-action:none;cursor:move;user-select:none"><span style="flex:1">✥ kéo để dời</span><button id="ytSize" style="background:none;border:0;color:#e6edf3;font-size:15px;padding:2px 6px">⤢</button><button id="ytHide" style="background:none;border:0;color:#e6edf3;font-size:15px;padding:2px 6px">✕</button></div><div id="ytBox" style="flex:1;min-height:0"></div><div id="ytGrip" title="Kéo để chỉnh độ rộng" style="display:none;position:absolute;right:0;bottom:0;width:34px;height:34px;z-index:2;touch-action:none;cursor:nwse-resize;background:linear-gradient(135deg,transparent 52%,#2ec4b6 52%);border-bottom-right-radius:12px"></div></div>
+<div id="ytHolder" style="position:fixed;left:-9999px;top:0;width:320px;height:180px;z-index:720;border-radius:12px;overflow:hidden;background:#000;display:flex;flex-direction:column;box-shadow:0 4px 16px rgba(0,0,0,.5)"><div id="ytHandle" style="display:none;height:26px;flex:none;align-items:center;gap:4px;padding:0 4px 0 10px;background:#1b2329;color:var(--muted);font-size:12px;touch-action:none;cursor:move;user-select:none"><span style="flex:1">✥ kéo để dời</span><button id="ytPause" style="background:none;border:0;color:#e6edf3;font-size:19px;padding:2px 10px">⏸</button><button id="ytSize" style="background:none;border:0;color:#e6edf3;font-size:15px;padding:2px 6px">⤢</button><button id="ytHide" style="background:none;border:0;color:#e6edf3;font-size:15px;padding:2px 6px">✕</button></div><div id="ytBox" style="flex:1;min-height:0"></div><div id="ytGrip" title="Kéo để chỉnh độ rộng" style="display:none;position:absolute;right:0;bottom:0;width:34px;height:34px;z-index:2;touch-action:none;cursor:nwse-resize;background:linear-gradient(135deg,transparent 52%,#2ec4b6 52%);border-bottom-right-radius:12px"></div></div>
 <audio id="mAudio" preload="auto"></audio>
 <div id="sheetMusic" class="sheet">
   <h3>🎵 Nghe nhạc <button data-close>×</button></h3>
@@ -4435,6 +4438,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
     $('musicBar').style.display = muMode ? 'flex' : 'none';
     const playing = muMode === 'yt' ? ytPlaying : muMode === 'local' ? !lcVid.paused : ((muMode === 'drive' || muMode === 'radio') && !mAudio.paused);
     $('mbPlay').textContent = playing ? '⏸' : '▶️';
+    try{ $('ytPause').textContent = playing ? '⏸' : '▶️'; }catch(e){}
     $('mbTitle').textContent = muMode === 'local' ? (lcIsVid ? '🎬 ' : '🎵 ') + (lcList[lcIdx] ? lcList[lcIdx].name : '') : (muMode === 'radio' ? '📻 ' + (rdCur ? rdCur.name : 'Radio') : '🎵 ' + (muMode === 'yt' ? (ytCur ? (ytCur.title || 'YouTube') : 'YouTube') : (muList[muIdx] ? muList[muIdx].name : '')));
     try{ if ('mediaSession' in navigator && muMode === 'local' && lcList[lcIdx]) navigator.mediaSession.metadata = new MediaMetadata({title:lcList[lcIdx].name, artist:'Trong máy'}); }catch(e){}
     try{ if ('mediaSession' in navigator && muMode === 'drive' && muList[muIdx]) navigator.mediaSession.metadata = new MediaMetadata({title:muList[muIdx].name, artist:'Nhạc của anh'}); }catch(e){}
@@ -4467,7 +4471,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
   }
   const YT_ERR = {2:'link sai', 5:'trình phát lỗi', 100:'video đã bị xóa hoặc để riêng tư', 101:'chủ video không cho phát trong app khác', 150:'chủ video không cho phát trong app khác', 153:'YouTube chặn trình phát nhúng'};
   // tự tạo khung YouTube (có referrer + origin) để tránh lỗi 153 khi chạy trong Apps Script
-  function ytFrame(item){
+  function ytFrame(item, rs){
     const old = $('ytFrame'); if (old) old.remove();
     const f = document.createElement('iframe');
     f.id = 'ytFrame'; f.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
@@ -4475,15 +4479,17 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
     f.style.cssText = 'width:100%;height:100%;border:0';
     let q = 'enablejsapi=1&autoplay=1&playsinline=1&rel=0&origin=' + encodeURIComponent(location.origin);
     if (item.list) q += '&listType=playlist&list=' + item.list;
-    f.src = 'https:\/\/www.youtube.com/embed/' + (item.id || '') + '?' + q;
+    let vid = item.id || '';
+    if (rs){ if (rs.vi) vid = rs.vi; if (rs.t > 3) q += '&start=' + Math.floor(rs.t - 2); if (item.list && rs.pi >= 0) q += '&index=' + rs.pi; }
+    f.src = 'https:\/\/www.youtube.com/embed/' + vid + '?' + q;
     lcVid.style.display = 'none'; $('ytBox').innerHTML = ''; $('ytBox').appendChild(f); $('ytBox').style.cssText = 'flex:1;min-height:0';
     return f;
   }
-  async function ytPlay(item, li){
+  async function ytPlay(item, li, rs){
     muStopAudio(); muMode = 'yt'; ytCur = item; if (li != null) ytCurLi = li; ytPlaying = false; muBar();
     try{ await ytLoad(); }catch(e){ toast('Không tải được YouTube', 3000); return; }
     try{ if (ytP && ytP.destroy) ytP.destroy(); }catch(e){}
-    const fr = ytFrame(item);
+    const fr = ytFrame(item, rs);
     ytP = new YT.Player(fr, {events:{
       onReady:e=>{ try{ e.target.playVideo(); }catch(_){} },
       onStateChange:e=>{ ytPlaying = e.data === 1; muBar(); if (e.data === 0 && !(ytCur && ytCur.list)) ytNext(1); },
@@ -4547,32 +4553,46 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
     else if (muMode === 'drive' || muMode === 'radio'){ if (mAudio.paused) mAudio.play().catch(()=>{}); else mAudio.pause(); }
   };
   $('mbOpen').onclick = ()=>openMusic();
+  $('ytPause').onclick = e=>{ e.stopPropagation(); $('mbPlay').onclick(); };
   $('mbClose').onclick = ()=>{ muStopAudio(); try{ if (ytP && ytP.stopVideo) ytP.stopVideo(); }catch(e){} muMode = ''; ytPlaying = false; muBar(); ytLayout(); };
   const chip = (on, attrs, txt)=>`<button class="btn ${on ? '' : 'ghost'}" ${attrs} style="padding:6px 10px;font-size:13px">${txt}</button>`;
   const inpS = 'width:100%;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--surface-2);color:inherit;font-size:14px;font-family:inherit';
-  let ytForm = false, muHelp = false, ytFold = !!store.get('ytFold', false);
+  let ytForm = false, muHelp = false, ytFold = !!store.get('ytFold', false), muMore = false, ytEd = -1;
+  // các nút ít dùng gom vào nút ⋯ cho phần nghe nhạc gọn
+  function muMoreBox(){
+    if (!muMore) return '';
+    const r = [];
+    if (muTab !== 'radio') r.push(chip(ytMini, 'data-yx="mini"', '📺 Video khi chạy: ' + (ytMini ? 'Bật' : 'Tắt')));
+    if (muTab === 'local'){ r.push(chip(lcGm, 'data-lx="gm"', '🏷 Sửa nhóm')); if (lcList.length) r.push(chip(false, 'data-lx="clear"', '🗑 Xóa hết bài')); }
+    if (muTab === 'yt'){ r.push(chip(ytAdding, 'data-yx="new"', '➕ Danh sách mới')); if ((ytLists[ytLi] || {items:[]}).items.length) r.push(chip(ytFold, 'data-yx="fold"', ytFold ? '▸ Hiện các bài' : '▾ Ẩn các bài')); if (ytLists.length > 1) r.push(chip(false, 'data-yx="dellist"', '🗑 Xóa danh sách này')); }
+    if (muTab === 'radio') r.push(chip(false, 'data-rx="reload"', '↻ Tải lại danh sách đài'));
+    r.push(chip(muHelp, 'data-yx="help"', 'ℹ️ Hướng dẫn'));
+    let s = '';
+    if (muTab === 'local' && lcList.length){ const v = lcSaved(); s = `<div style="color:var(--muted);font-size:12px;padding:6px 2px 0">💾 Đã lưu trong app: ${v.n}/${lcList.length} bài · ${v.mb} MB</div>`; }
+    return `<div class="muMore"><div class="muWrap">` + r.join('') + `</div>` + s + `</div>`;
+  }
   function renderMusic(){
     if (muTab === 'drive') muTab = 'local';
-    $('muTabs').innerHTML = [['local', '📱 Trong máy'], ['radio', '📻 Radio'], ['yt', '▶️ YouTube']].map(x=>chip(muTab === x[0], `data-mut="${x[0]}"`, x[1])).join('');
+    $('muTabs').innerHTML = [['local', '📱 Trong máy'], ['radio', '📻 Radio'], ['yt', '▶️ YouTube']].map(x=>chip(muTab === x[0], `data-mut="${x[0]}"`, x[1])).join('') +
+      `<button class="btn ${muMore ? '' : 'ghost'}" data-mm="1" title="Thêm" style="margin-left:auto;padding:6px 12px;font-size:15px;font-weight:700">${muMore ? '✕' : '⋯'}</button>`;
     const box = $('muBody');
     if (muTab === 'radio'){ rdRender(box); return; }
     if (muTab === 'local'){ lcRender(box); return; }
     if (muTab === 'yt'){
       const L = ytLists[ytLi] || {name:'', items:[]};
-      box.innerHTML =
-        `<div class="muRow">` + ytLists.map((l, i)=>chip(i === ytLi, `data-yl="${i}"`, '📃 ' + esc(l.name) + ' (' + l.items.length + ')')).join('') + chip(false, 'data-yx="new"', '➕ Danh sách mới') + `</div>` +
-        (ytAdding ? `<div style="display:flex;gap:6px;margin-bottom:8px"><input id="ytNewName" maxlength="40" placeholder="Tên danh sách, VD: Nhạc bolero" style="${inpS}"><button class="btn" data-yx="create" style="padding:8px 12px">Tạo</button></div>` : '') +
-        (ytForm ? `<div style="font-size:13px;color:var(--muted)">Thêm bài vào "${esc(L.name)}": dán 1 hoặc nhiều link YouTube (mỗi dòng 1 link, có thể dán link playlist)</div>` +
+      if (ytEd >= L.items.length) ytEd = -1;
+      box.innerHTML = muMoreBox() +
+        (ytLists.length > 1 ? `<div class="muRow">` + ytLists.map((l, i)=>chip(i === ytLi, `data-yl="${i}"`, '📃 ' + esc(l.name) + ' (' + l.items.length + ')')).join('') + `</div>` : '') +
+        (ytAdding ? `<div style="display:flex;gap:6px;margin:6px 0 8px"><input id="ytNewName" maxlength="40" placeholder="Tên danh sách, VD: Nhạc bolero" style="${inpS}"><button class="btn" data-yx="create" style="padding:8px 12px">Tạo</button></div>` : '') +
+        `<div class="muRow">` + (L.items.length ? chip(true, 'data-yx="playall"', '▶ Phát') + chip(muShuffle, 'data-yx="shuf"', '🔀 Trộn') : '') + chip(ytForm, 'data-yx="form"', ytForm ? '✕ Đóng' : '➕ Thêm bài') + `</div>` +
+        (ytForm ? `<div style="font-size:13px;color:var(--muted)">Dán link YouTube vào "${esc(L.name)}" (mỗi dòng 1 link, dán được link playlist)</div>` +
         `<textarea id="ytIn" rows="2" placeholder="youtube.com/watch?v=…&#10;youtu.be/…" style="${inpS};margin:4px 0 6px"></textarea>` + `<div class="muRow">${chip(true, 'data-yx="add"', '➕ Thêm vào danh sách')}${chip(false, 'data-yx="playnow"', '▶ Phát ngay')}</div>` : '') +
-        `<div class="muRow">` + chip(ytForm, 'data-yx="form"', ytForm ? '✕ Đóng' : '➕ Thêm bài') +
-        (L.items.length ? chip(false, 'data-yx="playall"', '▶ Phát cả danh sách') + chip(muShuffle, 'data-yx="shuf"', '🔀 Trộn') : '') +
-        (ytLists.length > 1 ? chip(false, 'data-yx="dellist"', '🗑 Xóa danh sách') : '') + `</div>` +
-        `<div class="muRow">${chip(ytMini, 'data-yx="mini"', '📺 Video khi chạy: ' + (ytMini ? 'Bật' : 'Tắt'))}${chip(muHelp, 'data-yx="help"', 'ℹ️ Hướng dẫn')}</div>` + (muHelp ? `<div class="muHelp">Khung video nhỏ tránh ô tốc độ, kéo thanh trên khung để dời, kéo góc ◢ để chỉnh độ rộng, ⤢ cỡ nhỏ/lớn. Một số bài (nhạc có bản quyền của hãng) chủ video không cho phát ngoài YouTube – app sẽ tự bỏ qua.</div>` : '') +
-        (L.items.length ? `<div data-yx="fold" style="display:flex;justify-content:space-between;align-items:center;padding:7px 2px;font-size:13px;color:var(--muted);cursor:pointer"><span>📃 ${L.items.length} bài</span><span style="color:var(--brand-strong);font-weight:700">${ytFold ? '▸ Mở danh sách' : '▾ Thu gọn'}</span></div>` : '') +
+        (muHelp ? `<div class="muHelp">Bấm tên bài để phát, bấm ⋯ ở bài để đưa lên trên hoặc xóa. Khung video nhỏ tránh ô tốc độ, kéo thanh trên khung để dời, kéo góc ◢ để chỉnh độ rộng, ⤢ cỡ nhỏ/lớn. Một số bài (nhạc có bản quyền của hãng) chủ video không cho phát ngoài YouTube – app sẽ tự bỏ qua.</div>` : '') +
         (ytFold || !L.items.length ? '' : `<div class="muList">` + L.items.map((f, i)=>`<div style="display:flex;gap:6px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)">` +
-          `<div data-yf="${i}" style="flex:1;min-width:0;cursor:pointer;font-size:14px;${ytCur && ytCur.id === f.id && ytCur.list === f.list ? 'color:var(--brand-strong);font-weight:700' : ''}">${i + 1}. ${f.list ? '📃 ' : ''}${esc(f.title || f.id)}</div>` +
-          `<button class="btn ghost" data-ym="${i}" style="padding:4px 8px">⬆</button><button class="btn ghost" data-yd="${i}" style="padding:4px 8px">🗑</button></div>`).join('') + `</div>`) +
-        (!L.items.length ? `<div style="color:var(--muted);padding:10px 0">Danh sách trống.</div>` : '');
+          `<div data-yf="${i}" style="flex:1;min-width:0;cursor:pointer;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;${ytCur && ytCur.id === f.id && ytCur.list === f.list ? 'color:var(--brand-strong);font-weight:700' : ''}">${ytCur && ytCur.id === f.id && ytCur.list === f.list ? '🔊 ' : (i + 1) + '. '}${f.list ? '📃 ' : ''}${esc(f.title || f.id)}</div>` +
+          `<button class="btn ghost" data-ye="${i}" style="padding:4px 10px;font-weight:700">⋯</button></div>` +
+          (ytEd === i ? `<div class="muEd">` + (i > 0 ? chip(false, `data-ym="${i}"`, '⬆ Lên trên') : '') + chip(false, `data-yd="${i}"`, '🗑 Xóa bài') + `</div>` : '')).join('') + `</div>`) +
+        (!L.items.length ? `<div style="color:var(--muted);padding:10px 0">Danh sách "${esc(L.name)}" chưa có bài. Bấm ➕ Thêm bài rồi dán link YouTube.</div>` : '');
     } else {
       box.innerHTML =
         (muSubs.length ? `<div class="muRow">` + chip(!muSub, 'data-ms=""', '📁 Tất cả') + muSubs.map(s=>chip(muSub === s.id, `data-ms="${esc(s.id)}"`, '📃 ' + esc(s.name))).join('') + `</div>` : '') +
@@ -4584,14 +4604,14 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
           : `<div style="color:var(--muted);padding:12px 0">Thư mục chưa có bài nào.</div>`);
     }
   }
-  $('muTabs').onclick = e=>{ const t = e.target.closest('[data-mut]'); if (!t) return; muTab = t.dataset.mut; store.set('muTab', muTab); renderMusic(); if (muTab === 'drive' && !muList.length) loadNhac(); };
+  $('muTabs').onclick = e=>{ if (e.target.closest('[data-mm]')){ muMore = !muMore; renderMusic(); return; } const t = e.target.closest('[data-mut]'); if (!t) return; muTab = t.dataset.mut; store.set('muTab', muTab); renderMusic(); if (muTab === 'drive' && !muList.length) loadNhac(); };
   $('muBody').addEventListener('click', async e=>{
-    const yl = e.target.closest('[data-yl]'); if (yl){ ytLi = +yl.dataset.yl; saveYt(); renderMusic(); return; }
+    const yl = e.target.closest('[data-yl]'); if (yl){ ytLi = +yl.dataset.yl; ytEd = -1; saveYt(); renderMusic(); return; }
     const yx = e.target.closest('[data-yx]');
     if (yx){
       const k = yx.dataset.yx, L = ytLists[ytLi];
       if (k === 'new'){ ytAdding = !ytAdding; renderMusic(); if (ytAdding) setTimeout(()=>{ const n = $('ytNewName'); if (n) n.focus(); }, 50); return; }
-      if (k === 'create'){ const nm = ($('ytNewName').value || '').trim(); if (!nm){ toast('Nhập tên danh sách', 2000); return; } ytLists.push({name:nm, items:[]}); ytLi = ytLists.length - 1; ytAdding = false; saveYt(); renderMusic(); return; }
+      if (k === 'create'){ const nm = ($('ytNewName').value || '').trim(); if (!nm){ toast('Nhập tên danh sách', 2000); return; } ytLists.push({name:nm, items:[]}); ytLi = ytLists.length - 1; ytAdding = false; muMore = false; ytEd = -1; saveYt(); renderMusic(); return; }
       if (k === 'fold'){ ytFold = !ytFold; store.set('ytFold', ytFold); renderMusic(); return; }
       if (k === 'form'){ ytForm = !ytForm; renderMusic(); if (ytForm) setTimeout(()=>{ const t = $('ytIn'); if (t) t.focus(); }, 50); return; }
       if (k === 'help'){ muHelp = !muHelp; renderMusic(); return; }
@@ -4609,9 +4629,10 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
       }
       return;
     }
+    const ye = e.target.closest('[data-ye]'); if (ye){ const i = +ye.dataset.ye; ytEd = ytEd === i ? -1 : i; renderMusic(); return; }
     const yf = e.target.closest('[data-yf]'); if (yf){ ytPlay(ytLists[ytLi].items[+yf.dataset.yf], ytLi); return; }
-    const ym = e.target.closest('[data-ym]'); if (ym){ const i = +ym.dataset.ym, a = ytLists[ytLi].items; if (i > 0){ [a[i-1], a[i]] = [a[i], a[i-1]]; saveYt(); renderMusic(); } return; }
-    const yd = e.target.closest('[data-yd]'); if (yd){ ytLists[ytLi].items.splice(+yd.dataset.yd, 1); saveYt(); renderMusic(); return; }
+    const ym = e.target.closest('[data-ym]'); if (ym){ const i = +ym.dataset.ym, a = ytLists[ytLi].items; if (i > 0){ [a[i-1], a[i]] = [a[i], a[i-1]]; ytEd = i - 1; saveYt(); renderMusic(); } return; }
+    const yd = e.target.closest('[data-yd]'); if (yd){ ytLists[ytLi].items.splice(+yd.dataset.yd, 1); ytEd = -1; saveYt(); renderMusic(); return; }
     const ms = e.target.closest('[data-ms]'); if (ms){ muSub = ms.dataset.ms; store.set('muSub', muSub); muIdx = -1; loadNhac(); return; }
     const mp = e.target.closest('[data-mp]'); if (mp){ muPlayIdx(+mp.dataset.mp); return; }
     const md = e.target.closest('[data-md]');
@@ -4619,7 +4640,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
   });
   function openMusic(){
     document.querySelectorAll('.sheet').forEach(s=>s.classList.remove('show'));
-    renderMusic(); $('sheetMusic').classList.add('show');
+    muMore = false; muResume(); renderMusic(); $('sheetMusic').classList.add('show');
     if (muTab === 'drive' && !muList.length) loadNhac();
   }
   $('btnMusic').onclick = openMusic;
@@ -4728,7 +4749,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
   function lcSave(f){ return lcTx('readwrite', s=>s.add({name:f.name, size:f.size, type:f.type || '', t:Date.now(), blob:f})).then(id=>{ f._id = id; return id; }); }
   function lcDel(f){ if (f && f._id != null) lcTx('readwrite', s=>s.delete(f._id)).catch(()=>{}); }
   function lcLoad(){
-    lcTx('readonly', s=>s.getAll()).then(rows=>{
+    return lcTx('readonly', s=>s.getAll()).then(rows=>{
       rows = (rows || []).sort((a, b)=>a.id - b.id); let n = 0;
       rows.forEach(r=>{ if (!r.blob) return; let f;
         try{ f = new File([r.blob], r.name, {type:r.type || r.blob.type || ''}); }catch(e){ f = r.blob; try{ f.name = r.name; }catch(e2){} }
@@ -4737,14 +4758,14 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
     }).catch(()=>{});
   }
   function lcSaved(){ let n = 0, b = 0; lcList.forEach(f=>{ if (f._id != null){ n++; b += f.size || 0; } }); return {n, mb:(b / 1048576).toFixed(0)}; }
-  lcLoad();
+  var lcLoadP = lcLoad();
   lcVid.addEventListener('ended', ()=>{ if (muMode === 'local') lcPlay(lcNextIdx()); });
   lcVid.addEventListener('play', muBar); lcVid.addEventListener('pause', muBar);
   lcVid.addEventListener('error', ()=>{ if (muMode === 'local' && lcList[lcIdx]) toast('⚠️ Máy không phát được file "' + lcList[lcIdx].name + '" (định dạng lạ). Chuyển bài khác…', 4000); });
   function lcVideoFile(f){ return /^video\//.test(f.type || '') || /\.(mp4|m4v|mkv|webm|3gp|mov)$/i.test(f.name || ''); }
   function lcPause(){ try{ lcVid.pause(); }catch(e){} }
   function lcNextIdx(){ const a = lcIdxs(lcPF); if (!a.length) return muShuffle ? Math.floor(Math.random() * lcList.length) : (lcIdx + 1) % lcList.length; if (muShuffle) return a[Math.floor(Math.random() * a.length)]; const nx = a.find(i=>i > lcIdx); return nx == null ? a[0] : nx; }
-  function lcPlay(i){
+  function lcPlay(i, t0){
     if (!lcList.length) return;
     lcIdx = (i + lcList.length) % lcList.length;
     const f = lcList[lcIdx];
@@ -4756,6 +4777,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
     if (lcVid.parentNode !== $('ytBox')) $('ytBox').appendChild(lcVid);
     lcVid.style.display = 'block';
     muMode = 'local'; lcVid.src = lcUrl;
+    if (t0 > 3) lcVid.addEventListener('loadedmetadata', ()=>{ try{ lcVid.currentTime = t0 - 2; }catch(e){} }, {once:true});
     lcVid.play().catch(()=>{});
     muBar(); ytLayout(); if ($('sheetMusic').classList.contains('show') && muTab === 'local') renderMusic();
   }
@@ -4788,25 +4810,22 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
     const cnt = {}; let un = 0; lcList.forEach(f=>{ const c = lcCat(f); if (c) cnt[c] = (cnt[c] || 0) + 1; else un++; });
     if (lcF && lcF !== '_' && !lcGroups.includes(lcF)) lcF = '';
     if (lcF === '_' && !un) lcF = '';
-    const vis = lcIdxs(lcF);
-    box.innerHTML =
-      `<div class="muRow">${chip(true, 'data-lx="pick"', '➕ Chọn nhạc / video trong máy')}${chip(muHelp, 'data-yx="help"', 'ℹ️')}</div>` +
-      (lcList.length ? `<div class="muRow">` + chip(!lcF, 'data-lf=""', '📂 Tất cả (' + lcList.length + ')') +
-        lcGroups.map(g=>chip(lcF === g, `data-lf="${esc(g)}"`, '🏷 ' + esc(g) + ' (' + (cnt[g] || 0) + ')')).join('') +
-        (un && un < lcList.length ? chip(lcF === '_', 'data-lf="_"', '❓ Chưa phân loại (' + un + ')') : '') +
-        chip(lcGm, 'data-lx="gm"', lcGm ? '✕ Xong' : '⚙ Sửa nhóm') + `</div>` : '') +
-      (lcGm ? `<div style="display:flex;gap:6px;margin-bottom:6px"><input id="lcGn" maxlength="30" placeholder="Tên nhóm mới, VD: Cải lương" style="${inpS}"><button class="btn" data-lx="gadd" style="padding:8px 12px">Thêm</button></div>` +
-        `<div class="muRow">` + lcGroups.map(g=>chip(false, `data-lgx="${esc(g)}"`, '✕ ' + esc(g))).join('') + `</div>` +
+    if (lcEd >= lcList.length) lcEd = -1;
+    const vis = lcIdxs(lcF), hasCat = lcList.length > un;
+    box.innerHTML = muMoreBox() +
+      (lcGm ? `<div style="display:flex;gap:6px;margin:6px 0"><input id="lcGn" maxlength="30" placeholder="Tên nhóm mới, VD: Cải lương" style="${inpS}"><button class="btn" data-lx="gadd" style="padding:8px 12px">Thêm</button></div>` +
+        `<div class="muRow">` + lcGroups.map(g=>chip(false, `data-lgx="${esc(g)}"`, '✕ ' + esc(g))).join('') + chip(true, 'data-lx="gm"', '✓ Xong') + `</div>` +
         `<div style="color:var(--muted);font-size:12px;padding:0 0 6px">Bấm ✕ để xóa nhóm – bài trong nhóm đó chuyển về "Chưa phân loại", không mất bài.</div>` : '') +
-      (lcList.length ? `<div class="muRow">${chip(false, 'data-lx="playall"', lcF ? '▶ Phát nhóm này' : '▶ Phát cả danh sách')}${chip(muShuffle, 'data-lx="shuf"', '🔀 Trộn')}${chip(false, 'data-lx="clear"', '🗑 Xóa danh sách')}</div>` : '') +
-      `<div class="muRow">${chip(ytMini, 'data-yx="mini"', '📺 Video khi chạy: ' + (ytMini ? 'Bật' : 'Tắt'))}</div>` +
-      (lcList.length ? (()=>{ const s = lcSaved(); return `<div style="color:var(--muted);font-size:12px;padding:2px 0 6px">💾 Đã lưu trong app: ${s.n}/${lcList.length} bài · ${s.mb} MB</div>`; })() : '') +
-      (muHelp ? `<div class="muHelp">Phát file MP3/MP4 có sẵn trong điện thoại nên <b>không tốn 4G/5G</b>. Ở nhà có Wi-Fi thì tải bài về máy trước. <b>Phân loại:</b> bấm 🏷 ở từng bài để xếp vào nhóm (Bolero, Nhạc trẻ…); bấm tên nhóm ở hàng trên để chỉ xem và phát nhóm đó – hết bài sẽ tự quay lại đầu nhóm. Đang chọn một nhóm mà bấm ➕ thì bài mới tự vào nhóm đó. "⚙ Sửa nhóm" để thêm / xóa nhóm. File video hiện thành khung nhỏ (kéo thanh trên để dời, kéo góc ◢ để chỉnh cỡ); tắt "Video khi chạy" thì xe chạy chỉ nghe tiếng. Bài đã chọn được <b>lưu trong app</b>, lần sau mở là có sẵn (chiếm bộ nhớ máy đúng bằng dung lượng file; bấm 🗑 để xóa bớt).</div>` : '') +
-      (!lcList.length ? `<div style="color:var(--muted);padding:12px 0">Chưa chọn bài nào. Bấm ➕ để chọn file nhạc (MP3) hoặc video (MP4) có sẵn trong máy.</div>`
-        : !vis.length ? `<div style="color:var(--muted);padding:12px 0">Nhóm này chưa có bài. Bấm 🏷 ở từng bài (trong "Tất cả") để xếp vào nhóm, hoặc đang ở nhóm này bấm ➕ chọn bài – bài mới tự vào nhóm.</div>`
+      `<div class="muRow">` + (lcList.length ? chip(true, 'data-lx="playall"', lcF ? '▶ Phát nhóm' : '▶ Phát') + chip(muShuffle, 'data-lx="shuf"', '🔀 Trộn') : '') + chip(false, 'data-lx="pick"', '➕ Thêm bài') + `</div>` +
+      (hasCat || lcF ? `<div class="muRow">` + chip(!lcF, 'data-lf=""', 'Tất cả (' + lcList.length + ')') +
+        lcGroups.filter(g=>cnt[g] || lcF === g).map(g=>chip(lcF === g, `data-lf="${esc(g)}"`, '🏷 ' + esc(g) + ' (' + (cnt[g] || 0) + ')')).join('') +
+        (un && hasCat ? chip(lcF === '_', 'data-lf="_"', '❓ Chưa xếp (' + un + ')') : '') + `</div>` : '') +
+      (muHelp ? `<div class="muHelp">Phát file MP3/MP4 có sẵn trong điện thoại nên <b>không tốn 4G/5G</b>. Ở nhà có Wi-Fi thì tải bài về máy trước. <b>Xếp nhóm:</b> bấm ⋯ ở từng bài rồi chọn nhóm (Bolero, Nhạc trẻ…); hàng nhóm hiện ra khi đã có bài được xếp, bấm tên nhóm để chỉ phát nhóm đó. Đang chọn một nhóm mà bấm ➕ Thêm bài thì bài mới tự vào nhóm đó. Thêm / xóa nhóm: nút ⋯ trên cùng → 🏷 Sửa nhóm. File video hiện thành khung nhỏ (kéo thanh trên để dời, kéo góc ◢ để chỉnh cỡ); tắt "Video khi chạy" thì xe chạy chỉ nghe tiếng. Bài đã chọn được <b>lưu trong app</b>, lần sau mở là có sẵn (chiếm bộ nhớ máy đúng bằng dung lượng file; xóa bài ở nút ⋯ của bài đó).</div>` : '') +
+      (!lcList.length ? `<div style="color:var(--muted);padding:12px 0">Chưa có bài nào. Bấm ➕ Thêm bài để chọn file nhạc (MP3) hoặc video (MP4) có sẵn trong máy.</div>`
+        : !vis.length ? `<div style="color:var(--muted);padding:12px 0">Nhóm này chưa có bài. Bấm ⋯ ở từng bài (trong "Tất cả") để xếp vào nhóm, hoặc đang ở nhóm này bấm ➕ Thêm bài – bài mới tự vào nhóm.</div>`
         : `<div class="muList">` + vis.map((i, k)=>{ const f = lcList[i], on = i === lcIdx && muMode === 'local', c = lcCat(f);
-        return `<div data-lp="${i}" style="display:flex;gap:6px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line);cursor:pointer;font-size:14px;${on ? 'color:var(--brand-strong);font-weight:700' : ''}"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${on ? '🔊 ' : (k + 1) + '. '}${lcVideoFile(f) ? '🎬 ' : '🎵 '}${esc(f.name)}</span><span style="color:var(--muted);font-size:12px;white-space:nowrap">${(f.size/1048576).toFixed(1)} MB</span><button class="btn ghost" data-lt="${i}" style="padding:4px 8px;font-size:12px;max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;${c ? 'color:var(--brand-strong)' : ''}">🏷${c ? ' ' + esc(c) : ''}</button><button class="btn ghost" data-ld="${i}" style="padding:4px 8px">🗑</button></div>` +
-          (lcEd === i ? `<div class="muRow" style="padding:6px 0 8px 14px;border-bottom:1px solid var(--line)">` + lcGroups.map(g=>chip(c === g, `data-lg="${esc(g)}"`, esc(g))).join('') + chip(!c, 'data-lg=""', 'Bỏ nhóm') + chip(false, 'data-lx="gm"', '➕ Nhóm mới') + `</div>` : ''); }).join('') + `</div>`);
+        return `<div data-lp="${i}" style="display:flex;gap:6px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);cursor:pointer;font-size:14px;${on ? 'color:var(--brand-strong);font-weight:700' : ''}"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${on ? '🔊 ' : (k + 1) + '. '}${lcVideoFile(f) ? '🎬 ' : ''}${esc(f.name)}</span><button class="btn ${lcEd === i ? '' : 'ghost'}" data-lt="${i}" style="padding:4px 10px;font-weight:700">⋯</button></div>` +
+          (lcEd === i ? `<div class="muEd">` + lcGroups.map(g=>chip(c === g, `data-lg="${esc(g)}"`, '🏷 ' + esc(g))).join('') + (c ? chip(false, 'data-lg=""', 'Bỏ nhóm') : '') + chip(false, 'data-lx="gm"', '➕ Nhóm mới') + chip(false, `data-ld="${i}"`, '🗑 Xóa bài') + `<span style="color:var(--muted);font-size:12px;align-self:center">${(f.size * 0.000000954).toFixed(1)} MB</span></div>` : ''); }).join('') + `</div>`);
   }
   $('muBody').addEventListener('click', e=>{
     if (muTab !== 'local') return;
@@ -4937,6 +4956,39 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
     }catch(e){ if (rdCur === st) toast('📻 Không mở được "' + st.name + '" – đài có thể đang tắt sóng, thử đài khác.', 4000); }
     muBar(); if (muTab === 'radio' && $('sheetMusic').classList.contains('show')) renderMusic();
   }
+  // ▶ Mở lại app, bấm 🎵 thì phát tiếp bài đang nghe dở lần trước
+  let muResumed = false;
+  function muSaveLast(){
+    try{
+      let o = null;
+      if (muMode === 'yt' && ytCur && ytP && ytP.getCurrentTime){
+        const d = ytP.getVideoData ? ytP.getVideoData() : null;
+        o = {m:'yt', li:ytCurLi, id:ytCur.id || '', list:ytCur.list || '', title:ytCur.title || '', vi:(d && d.video_id) || ytCur.id || '', pi:(ytCur.list && ytP.getPlaylistIndex) ? ytP.getPlaylistIndex() : -1, t:Math.floor(ytP.getCurrentTime() || 0)};
+      } else if (muMode === 'local' && lcList[lcIdx]) o = {m:'local', k:lcKey(lcList[lcIdx]), t:Math.floor(lcVid.currentTime || 0)};
+      else if (muMode === 'radio' && rdCur) o = {m:'radio', st:{name:rdCur.name, url:rdCur.url, tag:rdCur.tag || ''}};
+      if (o){ o.at = Date.now(); store.set('muLast', o); }
+    }catch(e){}
+  }
+  setInterval(()=>{ if (muMode === 'yt' ? ytPlaying : muMode === 'local' ? !lcVid.paused : (muMode === 'radio' && !mAudio.paused)) muSaveLast(); }, 5000);
+  document.addEventListener('visibilitychange', ()=>{ if (document.hidden) muSaveLast(); });
+  async function muResume(){
+    if (muResumed) return; muResumed = true; if (muMode) return;
+    const o = store.get('muLast', null); if (!o) return;
+    if (o.m === 'yt'){
+      const li = ytLists[o.li] ? o.li : ytLi;
+      const L = (ytLists[li] || {}).items || [];
+      const it = L.find(f=>(f.id || '') === o.id && (f.list || '') === o.list) || {id:o.id, list:o.list, title:o.title};
+      if (!it.id && !it.list) return;
+      muTab = 'yt'; ytLi = li; ytPlay(it, li, {t:o.t, vi:o.vi, pi:o.pi});
+    } else if (o.m === 'local'){
+      try{ await lcLoadP; }catch(e){}
+      const i = lcList.findIndex(f=>lcKey(f) === o.k); if (i < 0 || muMode) return;
+      muTab = 'local'; lcPF = lcF; lcPlay(i, o.t);
+    } else if (o.m === 'radio' && o.st && o.st.url){ muTab = 'radio'; rdPlay(o.st); }
+    else return;
+    if ($('sheetMusic').classList.contains('show')) renderMusic();
+    toast('▶ Phát tiếp bài anh nghe lần trước', 2500);
+  }
   function rdView(){
     if (!rdList) return [];
     const q = rdQ.trim().toLowerCase();
@@ -4948,8 +5000,8 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
   function rdRender(box){
     if (!rdList && !rdLoading){ rdLoad().then(renderMusic).catch(()=>{ rdLoading = false; rdList = RD_FIX.slice(); renderMusic(); }); return; }
     const V = rdView();
-    box.innerHTML =
-      `<div style="display:flex;gap:6px;margin:8px 0"><input id="rdQ" value="${esc(rdQ)}" placeholder="Tìm đài: VOV, bolero, giao thông…" style="${inpS}"><button class="btn ghost" data-rx="reload" style="padding:8px 12px">↻</button><button class="btn ghost" data-yx="help" style="padding:8px 10px">ℹ️</button></div>` +
+    box.innerHTML = muMoreBox() +
+      `<div style="display:flex;gap:6px;margin:8px 0"><input id="rdQ" value="${esc(rdQ)}" placeholder="Tìm đài: VOV, bolero, giao thông…" style="${inpS}"></div>` +
       (rdLoading && !rdList ? '<div style="color:var(--muted);padding:12px 0">Đang tải danh sách đài…</div>' : '') +
       (muHelp ? `<div class="muHelp">Bấm tên đài để nghe. ⭐ = đài anh thích, luôn nằm trên cùng. Nút ⏮ ⏭ trên thanh nhạc để chuyển đài.</div>` : '') +
       (V.length ? `<div class="muList">` : '') + V.map(s=>{
