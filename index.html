@@ -123,6 +123,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
   <h4>Biển tốc độ</h4>
   <div class="row"><div>Đọc biển giới hạn tốc độ<small>Số đọc được đưa vào vòng tốc độ của GOFA</small></div><input type="checkbox" class="sw" data-k="sign"></div>
   <div class="row"><div>Nhận biển khu dân cư<small>Thấy biển R.420 (nền xanh, hình nhà trắng) báo app vào khu dân cư; biển R.421 (có gạch chéo đỏ) báo ra khỏi. App tự đổi giới hạn tốc độ</small></div><input type="checkbox" class="sw" data-k="kdc"></div>
+  <div class="row"><div>Nhận biển cấm rẽ, cấm quay đầu<small>Thấy biển cấm rẽ trái (P.123a), cấm rẽ phải (P.123b), cấm quay đầu (P.124a): đọc tên biển và báo app ghi lên bản đồ, lần sau app báo trước khi tới</small></div><input type="checkbox" class="sw" data-k="turn"></div>
   <div class="row"><div>Tự lưu ảnh biển báo<small>Khi camera thấy hoặc nghi có biển (kể cả lúc chưa chắc), lưu 1 ảnh có khung vàng, giờ, tốc độ, tọa độ. Gửi cho Claude để chỉnh độ nhạy. Tối đa 400 ảnh, ảnh cũ tự xóa</small></div><input type="checkbox" class="sw" data-k="snap"></div>
   <div class="row"><div>Ảnh biển đã lưu: <b id="snapN">0</b><small>Gửi: đưa ảnh mới lên Google Drive (thư mục GOFA – Video lỗi), 12 ảnh ghép 1 tấm</small></div><button id="snapSend" style="height:40px;padding:0 14px;border-radius:12px;border:0;background:#2ec4b6;color:#04201d;font-weight:600;font-size:14px;margin-left:6px;flex:none">Gửi</button><button id="snapDel" style="height:40px;padding:0 14px;border-radius:12px;border:0;background:#3a4a50;color:#fff;font-weight:600;font-size:14px;margin-left:6px;flex:none">Xóa</button></div>
   <div class="row"><div>Nhận biển cấm vượt<small>Thấy biển: hiện biển + đọc "Cấm vượt"; gặp biển hết cấm vượt thì tắt (nếu không thấy, tự tắt sau 5 phút). Lấn trái khi đang cấm vượt: kêu gấp</small></div><input type="checkbox" class="sw" data-k="ovt"></div>
@@ -152,7 +153,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
   function $(id) { return document.getElementById(id); }
 
   // ---------- Cài đặt ----------
-  var DEF = { heat: 1, up: 1, upWifi: 1, fcw: 1, hw: 1, go: 1, ldw: 1, ldwMin: 50, voice: 1, beep: 1, draw: 1, fNorm: 0.69, cx: 0.5, hor2: 0, hood: 0, big: 0, sign: 1, kdc: 1, ovt: 1, snap: 1, blur: 1, tl: 1, ped: 1, acal: 1, eco: 1, crop: 1, size: 0 };
+  var DEF = { heat: 1, up: 1, upWifi: 1, fcw: 1, hw: 1, go: 1, ldw: 1, ldwMin: 50, voice: 1, beep: 1, draw: 1, fNorm: 0.69, cx: 0.5, hor2: 0, hood: 0, big: 0, sign: 1, kdc: 1, ovt: 1, turn: 1, snap: 1, blur: 1, tl: 1, ped: 1, acal: 1, eco: 1, crop: 1, size: 0 };
   function HOR() { return cfg.hor2 || S.ah || (vh() > vw() ? 0.36 : 0.45); }
   function HOOD() { var h = cfg.hood || (vh() > vw() ? 0.52 : 0.88); return Math.max(h, HOR() + 0.1); }
   var cfg = Object.assign({}, DEF);
@@ -355,7 +356,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
     wakeOn();
     loadModel();
     S.hist = []; S.lead = null; S.lanes = { L: null, R: null }; S.lsm = null; S.lcf = null; S.ptrk = []; S.qBad = 0; S.blurOn = false;
-    S.sv = []; S.ovV = []; S.ovE = []; S.kzV = []; S.kzN = 0; S.sDbg = { ring: 0, ok: 0, notSpeed: 0 }; S.cal = []; S.calStop = 0; S.stillT = 0; S.tlRed = 0; S.tlG = 0; S.tls = []; detLoop(); laneLoop(); drawLoop(); signLoop();
+    S.sv = []; S.ovV = []; S.ovE = []; S.kzV = []; S.tnV = []; S.kzN = 0; S.sDbg = { ring: 0, ok: 0, notSpeed: 0 }; S.cal = []; S.calStop = 0; S.stillT = 0; S.tlRed = 0; S.tlG = 0; S.tls = []; detLoop(); laneLoop(); drawLoop(); signLoop();
     if (!localStorage.getItem('gofacam_hint')) {
       toast('Gắn điện thoại lên kính lái, camera sau nhìn thẳng ra đường', 5000);
       try { localStorage.setItem('gofacam_hint', '1'); } catch (e) {}
@@ -1023,7 +1024,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
   function snap(kind, box) {
     if (!cfg.snap || !S.el) return;
     if (kind === 'kdc-gan') return;
-    var now = Date.now(), gap = kind === 'vongdo' ? 60000 : 2500;
+    var now = Date.now(), gap = kind === 'vongdo' || kind === 'gachcheo' ? 60000 : 2500;
     if (now - (snapLast[kind] || 0) < gap) return;
     snapLast[kind] = now;
     try {
@@ -1245,7 +1246,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
     var W = vw(), H = vh(), SH = Math.round(SW * H / W);
     if (sc.width !== SW || sc.height !== SH) { sc.width = SW; sc.height = SH; }
     var spv = speed();
-    if (spv != null && spv < 5 / 3.6) { S.sv = []; S.ovV = []; S.kzV = []; return; }
+    if (spv != null && spv < 5 / 3.6) { S.sv = []; S.ovV = []; S.kzV = []; S.tnV = []; return; }
     sx.drawImage(S.el, 0, 0, SW, SH);
     if ((S.hoodN = (S.hoodN || 0) + 1) % 8 === 1) {
       var hf = hoodScan(SH, S.sNight), ha = S.hoodA || (S.hoodA = []);
@@ -1282,7 +1283,12 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
         if (mask[k]) red++;
         else if (kl >= (night ? 70 : 110) && Math.max(d[kp], d[kp + 1], d[kp + 2]) - Math.min(d[kp], d[kp + 1], d[kp + 2]) < 70) wh++;
       }
-      if (cfg.ovt !== 0 && tot && ovCheck(d, mask, x0, y0, w, h, night)) { S.ovV.push(now); snap('camvuot', { x: x0 / SW, y: y0 / SH, w: w / SW, h: h / SH }); found++; continue; }
+      if (cfg.turn !== 0 && tot && red / tot > 0.05 && !onDet(x0 / SW, y0 / SH, w / SW, h / SH)) {
+        var tk = turnCheck(x0, y0, w, h, W / SW, night);
+        if (tk) { (S.tnV || (S.tnV = [])).push({ k: tk, t: now, w: w / SW, cx: (x0 + w / 2) / SW }); snap('cam-' + tk, { x: x0 / SW, y: y0 / SH, w: w / SW, h: h / SH }); found++; continue; }
+        if (tnCls.slash) snap('gachcheo', { x: x0 / SW, y: y0 / SH, w: w / SW, h: h / SH });
+      }
+      if (cfg.ovt !== 0 && tot && ovCheck(d, mask, x0, y0, w, h, night)) { S.ovB = { w: w / SW, cx: (x0 + w / 2) / SW, t: now }; S.ovV.push(now); snap('camvuot', { x: x0 / SW, y: y0 / SH, w: w / SW, h: h / SH }); found++; continue; }
       if (!tot || red / tot > 0.15 || br / tot < (night ? 55 : 100) || wh / tot < 0.35) continue;
       var nx = x0 / SW, ny = y0 / SH, skip = false;
       for (var q = 0; q < S.dets.length; q++) { var D = S.dets[q]; if (nx + w / SW > D.x && nx < D.x + D.w && ny + h / SH > D.y && ny < D.y + D.h) { skip = true; break; } }
@@ -1297,12 +1303,112 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
     if (cfg.kdc !== 0 && (S.kzN = (S.kzN || 0) + 1) % 2 === 0) kdcScan(d, yM, now, night);
     while (S.ovV.length && now - S.ovV[0] > 3000) S.ovV.shift();
     if (S.ovV.length >= 2) { S.ovV = []; ovOk(now); }
+    var TV = S.tnV || (S.tnV = []);
+    while (TV.length && now - TV[0].t > 3000) TV.shift();
+    var tcn = {};
+    for (i = 0; i < TV.length; i++) { var tq = TV[i].k; tcn[tq] = (tcn[tq] || 0) + 1; if (tcn[tq] >= 2) { var te = TV[i]; S.tnV = []; turnOk(te, now); break; } }
     while (S.sv.length && now - S.sv[0].t > 3000) S.sv.shift();
     // vừa thấy biển trọng tải/chiều cao ở gần chỗ đó → bỏ các lần đọc số ở chỗ đó (đọc nhầm '10T' thành 10)
     var NB = S.nsB;
     if (NB && now - NB.t < 3000) S.sv = S.sv.filter(function (e) { return Math.abs(e.x - NB.x) > NB.w * 2.5 || Math.abs(e.y - NB.y) > NB.w * 2.5; });
     var cnts = {};
     for (i = 0; i < S.sv.length; i++) { var vv = S.sv[i].v; cnts[vv] = (cnts[vv] || 0) + 1; if (cnts[vv] >= 3) { signOk(vv, now); S.sv = []; break; } }
+  }
+  // ---------- Biển cấm rẽ trái P.123a / cấm rẽ phải P.123b / cấm quay đầu P.124a: vòng đỏ, gạch chéo đỏ, mũi tên đen ----------
+  var TNG = 16, TNT = null;
+  var TNS = {L: '0000000000000000000000000000000000013100000000000025741000000000025adb766641000003aefdbbbba30000039eebaabed510000148d9557dd51000001465003bd61000000032003bd61000000000003bd61000000000003bd61000000000003bd61000000000003bd61000000000003bd610000000000027830000', R: '00000000000000000000000000000000000000000042000000000000008a30000000145666bfb40000005beeeeeffc3000007decccefe92000007db533ad820000007db30067200000007db30021000000007db30000000000007db30000000000007db30000000000007db30000000000007db3000000000000486200000000', U: '00000000000000000000000100000000000026ab940000000002aeffed6100000018ee97bfd40000002ce8113bf71000004de40009f91000004dd30009f91000247ee74209f9100029defe8209f9100003bffb3109f91000004bb41009f910000003300009f910000000000009f910000000000009f910000000000005961000', car: '0000000000000000000000000000000000000000000000000000012222200000000006cccca1000000003dfffff800000166bffffffe762004ffffffffffff5004ffffffffffff6003dffecccceffd40013de733337ed41000046100001650000000000000000000000000000000000000000000000000000000000000000000', truck: '000000000000000000000000000000000000000000000000000000000000000006999999992000000bffffffff3000000bffffffff8bbb400bffffffffbfff600bffffffffbfff600bffffffffbfff6002dfb36ff73ff910006c401aa109b3000000000000000000000000000000000000000000000000000000000000000000', moto: '00000000000000000000000000000000000000000000000000000000000000000000000000160000000000000055000000000001119100000000008fffd00000007bbafffffcb80003909fdcbbed194004802b0000b1075000a8a600005b8b100004200000024000000000000000000000000000000000000000000000000000', walk: '000000000000000000000002300000000000000bf300000000000009d200000000000009900000000000001de4000000000000be9c3000000000087d628000000000010e500000000000002f700000000000008ce1000000000001e3b7000000000006b03e10000000000b400a60000000000100010000000000000000000000', speed: '0000000000000000000000000000000000000000000000000000000000000000000111100021010024489bc54bbb8331014546c26f28e03300456bc17e17e223004538c37e17e223014767c55f39d1321337976337a9533000000000000000000000000000000000000000000000000000000000000000000000000000000000'};
+  function tnCell(i, j) { var u = 0.12 + 0.76 * (i + 0.5) / TNG, v = 0.12 + 0.76 * (j + 0.5) / TNG, a = u - 0.5, b = v - 0.5; return a * a + b * b < 0.36 * 0.36 && Math.abs(u - v) > 0.1; }
+  function tnBlur(g) { var o = new Float32Array(g.length); for (var j = 0; j < TNG; j++) for (var i = 0; i < TNG; i++) { var s = 0, w = 0; for (var b = -1; b <= 1; b++) for (var a = -1; a <= 1; a++) { var x = i + a, y = j + b; if (x < 0 || y < 0 || x >= TNG || y >= TNG) continue; var k = (a || b) ? 1 : 2; s += g[y * TNG + x] * k; w += k; } o[j * TNG + i] = s / w; } return o; }
+  function tnTpl() {
+    TNT = {};
+    for (var k in TNS) { var g = new Float32Array(TNG * TNG); for (var q = 0; q < g.length; q++) g[q] = parseInt(TNS[k].charAt(q), 16) / 15; TNT[k] = tnBlur(g); }
+  }
+  // d: RGBA N×N, ảnh cắt đúng khung vòng đỏ. Trả 'L' | 'R' | 'U' | 0
+  function tnCls(d, N, night) {
+    tnCls.slash = false;
+    var n = N * N, red = new Uint8Array(n), L = new Float32Array(n), i, x, y, ws = [];
+    for (i = 0; i < n; i++) {
+      var p = i * 4, r = d[p], g = d[p + 1], b = d[p + 2];
+      L[i] = 0.3 * r + 0.59 * g + 0.11 * b;
+      if (r > (night ? 50 : 70) && r - g > (night ? 25 : 40) && r - b > (night ? 18 : 28)) red[i] = 1;
+      x = i % N; y = (i - x) / N;
+      var a = (x + 0.5) / N - 0.5, c = (y + 0.5) / N - 0.5;
+      if (!red[i] && a * a + c * c < 0.36 * 0.36) ws.push(L[i]);
+    }
+    if (ws.length < n * 0.15) return 0;
+    ws.sort(function (a, b) { return a - b; });
+    var wl = ws[Math.floor(ws.length * 0.85)], dk = ws[Math.floor(ws.length * 0.08)];
+    if (wl < (night ? 60 : 95) || wl - dk < 50) return 0;
+    var thr = (wl + dk) / 2;
+    function rd(u, v) { var X = Math.round(u * N - 0.5), Y = Math.round(v * N - 0.5), h = 0; for (var yy = -1; yy <= 1; yy++) for (var xx = -1; xx <= 1; xx++) { var a = X + xx, b = Y + yy; if (a >= 0 && b >= 0 && a < N && b < N && red[b * N + a]) h = 1; } return h; }
+    // gạch chéo đỏ từ trên trái xuống dưới phải, chéo kia không đỏ
+    var s1 = 0, s2 = 0;
+    for (var t = 0; t < 13; t++) { var f = 0.24 + 0.52 * t / 12; s1 += rd(f, f); s2 += rd(1 - f, f); }
+    if (s1 < 10 || s2 > 8) return 0;
+    tnCls.slash = true;
+    // lưới tối/sáng, bỏ ô có nhiều đỏ
+    var G = new Float32Array(TNG * TNG), ok = new Uint8Array(TNG * TNG), nd = 0;
+    for (var j = 0; j < TNG; j++) for (var ii = 0; ii < TNG; ii++) {
+      if (!tnCell(ii, j)) continue;
+      var xa = Math.floor((0.12 + 0.76 * ii / TNG) * N), xb = Math.max(xa + 1, Math.floor((0.12 + 0.76 * (ii + 1) / TNG) * N));
+      var ya = Math.floor((0.12 + 0.76 * j / TNG) * N), yb = Math.max(ya + 1, Math.floor((0.12 + 0.76 * (j + 1) / TNG) * N));
+      var tt = 0, rr = 0, dd = 0;
+      for (y = ya; y < yb; y++) for (x = xa; x < xb; x++) { var q = y * N + x; tt++; if (red[q]) rr++; else if (L[q] < thr) dd++; }
+      if (!tt || rr > tt * 0.4) continue;
+      ok[j * TNG + ii] = 1; G[j * TNG + ii] = dd / (tt - rr); nd += G[j * TNG + ii];
+    }
+    G = tnBlur(G);
+    if (!TNT) tnTpl();
+    var best = 0, bs = -1, sec = -1, sc = {};
+    for (var k in TNT) {
+      var T = TNT[k], m = 0, sa = 0, sb = 0, sab = 0, saa = 0, sbb = 0, q;
+      for (q = 0; q < G.length; q++) { if (!ok[q]) continue; m++; sa += G[q]; sb += T[q]; }
+      if (m < 60) return 0;
+      var ma = sa / m, mb = sb / m;
+      for (q = 0; q < G.length; q++) { if (!ok[q]) continue; var a = G[q] - ma, b = T[q] - mb; sab += a * b; saa += a * a; sbb += b * b; }
+      var s = saa > 0 && sbb > 0 ? sab / Math.sqrt(saa * sbb) : -1;
+      sc[k] = Math.round(s * 100) / 100;
+      if (s > bs) { sec = bs; bs = s; best = k; } else if (s > sec) sec = s;
+    }
+    tnCls.last = { sc: sc, s1: s1, s2: s2 };
+    return (best === 'L' || best === 'R' || best === 'U') && bs >= 0.5 && bs - sec >= 0.1 ? best : 0;
+  }
+  var tc = document.createElement('canvas'), tcx = tc.getContext('2d', { willReadFrequently: true }); tc.width = 64; tc.height = 64;
+  // cắt đúng khung vòng đỏ từ hình gốc (nét hơn khung 320 px) rồi nhận dạng
+  function turnCheck(x0, y0, w, h, k, night) {
+    try { tcx.clearRect(0, 0, 64, 64); tcx.drawImage(S.el, x0 * k, y0 * k, w * k, h * k, 0, 0, 64, 64); return tnCls(tcx.getImageData(0, 0, 64, 64).data, 64, night); } catch (e) { return 0; }
+  }
+  var TN_NAME = { L: 'cấm rẽ trái', R: 'cấm rẽ phải', U: 'cấm quay đầu' }, TN_SVG = { L: '<path d="M24 31V21H15" fill="none" stroke="#111" stroke-width="3"/><path d="M16 15.5l-6 5.5 6 5.5z" fill="#111"/>', R: '<path d="M16 31V21h9" fill="none" stroke="#111" stroke-width="3"/><path d="M24 15.5l6 5.5-6 5.5z" fill="#111"/>', U: '<path d="M25 31V18a5 5 0 00-10 0v4" fill="none" stroke="#111" stroke-width="3"/><path d="M10.5 20.5l4.5 6 4.5-6z" fill="#111"/>' };
+  function turnOk(e, now) {
+    var k = e.k, isNew = k !== S.tnK || now - S.tnT > 60000;
+    S.tnK = k; S.tnT = now;
+    if (!isNew) return;
+    postAll($('gofa').contentWindow, signMsg({ gofaTurn: k }, e, 0.7, now), 3);
+    var el = $('tns');
+    if (!el) { el = document.createElement('div'); el.id = 'tns'; el.style.cssText = 'position:absolute;left:172px;top:34px;width:40px;height:40px;pointer-events:none;z-index:2'; $('camBox').appendChild(el); }
+    el.innerHTML = '<svg viewBox="0 0 40 40" width="40" height="40"><circle cx="20" cy="20" r="17.5" fill="#fff" stroke="#e63946" stroke-width="4.5"/>' + TN_SVG[k] + '<path d="M9 9L31 31" stroke="#e63946" stroke-width="3.5"/></svg>';
+    el.style.display = '';
+    clearTimeout(S.tnTm); S.tnTm = setTimeout(function () { var x = $('tns'); if (x) x.style.display = 'none'; }, 20000);
+    if (cfg.voice) speak('Biển ' + TN_NAME[k]);
+    toast('⛔ Biển ' + TN_NAME[k], 2500);
+  }
+  // ---------- Khoảng cách tới biển (ước từ cỡ biển trong hình) để app ghi đúng chỗ cây biển ----------
+  // b = { cx: tâm biển theo bề ngang khung (0–1), w: bề rộng biển / bề ngang khung, t: lúc thấy }; real = cỡ thật của biển (m)
+  function signMsg(m, b, real, now) {
+    try {
+      if (!b || now - b.t > 4000 || !(b.w > 0)) return m;
+      var W = vw(), H = vh(), LS = Math.max(W, H); if (!W || !H) return m;
+      var dd = real / (b.w * W / LS) * cfg.fNorm, sp = speed(), d0 = dd;
+      if (sp != null) dd -= sp * (now - b.t) / 1000;
+      if (!(dd > 2 && dd < 200)) return m;
+      m.d = Math.round(dd);
+      m.x = Math.round((b.cx - (cfg.cx != null ? cfg.cx : 0.5)) * W / LS * d0 / cfg.fNorm * 10) / 10;
+    } catch (e) {}
+    return m;
+  }
+  function onDet(nx, ny, nw, nh) {
+    for (var q = 0; q < S.dets.length; q++) { var D = S.dets[q]; if (nx + nw > D.x && nx < D.x + D.w && ny + nh > D.y && ny < D.y + D.h) return true; }
+    return false;
   }
   function postAll(w, msg, depth) {
     try { w.postMessage(msg, '*'); } catch (e) {}
@@ -1394,6 +1500,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
       var ar = w / h, fb = cb / A;
       if (ar < 0.9 || ar > 2.4 || fb < 0.3 || fb > 0.85 || cr / A > 0.25) continue;
       hit = kdcBox(d, m, x0, y0, w, h, y1, yM, night);
+      if (hit) S.kzB = { w: w / SW, cx: (x0 + w / 2) / SW, t: now };
       var kH = SW * vh() / vw(); snap(hit === 2 ? 'kdc-het' : hit ? 'kdc-vao' : 'kdc-gan', { x: x0 / SW, y: y0 / kH, w: w / SW, h: (S.kzH || h) / kH });
     }
     if (hit) S.kzV.push({ t: now, end: hit === 2 });
@@ -1408,7 +1515,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
     var isNew = u !== S.kzU || now - S.kzT > 60000;
     S.kzU = u; S.kzT = now;
     if (!isNew) return;
-    postAll($('gofa').contentWindow, { gofaZone: u ? 1 : 2 }, 3);
+    postAll($('gofa').contentWindow, signMsg({ gofaZone: u ? 1 : 2 }, S.kzB, 1.0, now), 3);
     var el = $('kzs');
     if (!el) {
       el = document.createElement('div'); el.id = 'kzs';
@@ -1451,7 +1558,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
     }
     el.style.display = '';
     clearTimeout(S.ovTm); S.ovTm = setTimeout(function () { var e = $('ovs'); if (e) e.style.display = 'none'; }, OV_MS);
-    if (isNew) { postAll($('gofa').contentWindow, { gofaOvt: 1 }, 3); if (cfg.voice) speak('Biển cấm vượt'); toast('⛔ Biển cấm vượt', 2500); }
+    if (isNew) { postAll($('gofa').contentWindow, signMsg({ gofaOvt: 1 }, S.ovB, 0.7, now), 3); if (cfg.voice) speak('Biển cấm vượt'); toast('⛔ Biển cấm vượt', 2500); }
   }
   // ---------- Biển hết cấm vượt (DP.133): nền trắng, vạch chéo đen; chỉ dò khi đang cấm vượt ----------
   var EW = 640, ec = document.createElement('canvas'), ex = ec.getContext('2d', { willReadFrequently: true });
@@ -1526,7 +1633,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
   function signOk(v, now) {
     var isNew = v !== S.signV || now - S.signT > 90000;
     S.signV = v; S.signT = now;
-    postAll($('gofa').contentWindow, { gofaSign: v }, 3);
+    var SB = S.sBox; postAll($('gofa').contentWindow, signMsg({ gofaSign: v }, SB && SB.v === v ? { w: SB.w, cx: SB.x + SB.w / 2, t: SB.t } : null, 0.7, now), 3);
     var el = $('sgn');
     if (!el) { el = document.createElement('div'); el.id = 'sgn'; el.style.cssText = 'position:absolute;left:4px;top:22px;width:40px;height:40px;border-radius:50%;border:5px solid #e63946;background:#fff;color:#000;font:800 16px system-ui,Arial;display:flex;align-items:center;justify-content:center;box-sizing:border-box;pointer-events:none;z-index:2'; $('camBox').appendChild(el); }
     el.textContent = v; el.style.display = '';
