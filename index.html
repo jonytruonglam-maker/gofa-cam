@@ -1023,8 +1023,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
   }
   function snap(kind, box) {
     if (!cfg.snap || !S.el) return;
-    if (kind === 'kdc-gan') return;
-    var now = Date.now(), gap = kind === 'vongdo' || kind === 'gachcheo' ? 60000 : 2500;
+    var now = Date.now(), gap = kind === 'vongdo' || kind === 'gachcheo' || kind === 'kdc-gan' ? 60000 : 2500;
     if (now - (snapLast[kind] || 0) < gap) return;
     snapLast[kind] = now;
     try {
@@ -1147,9 +1146,13 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
   function notSpeedShape(d, cw, bb, thr) {
     var col = new Int16Array(bb.w), row = new Int16Array(bb.h), x, y;
     for (y = 0; y < bb.h; y++) for (x = 0; x < bb.w; x++) if (isDark(d, ((bb.y + y) * cw + bb.x + x) * 4, thr)) { col[x]++; row[y]++; }
-    var run = 0, gap = 0;
-    for (y = 1; y < bb.h - 1; y++) { run = row[y] === 0 ? run + 1 : 0; if (run > gap) gap = run; }
-    if (gap >= Math.max(2, bb.h * 0.1)) return true;
+    var run = 0, gap = 0, gEnd = 0;
+    for (y = 1; y < bb.h - 1; y++) { run = row[y] === 0 ? run + 1 : 0; if (run > gap) { gap = run; gEnd = y; } }
+    if (gap >= Math.max(3, bb.h * 0.12)) {
+      var up = 0, dn = 0;
+      for (y = 0; y < bb.h; y++) if (row[y] > 1) { if (y < gEnd - gap) up++; else if (y > gEnd) dn++; }
+      if (up >= bb.h * 0.22 && dn >= bb.h * 0.22) return true;
+    }
     var gl = [], st = -1;
     for (x = 0; x <= bb.w; x++) {
       var on = x < bb.w && col[x] > 0;
@@ -1182,14 +1185,15 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
     var cw = 120, ch = Math.max(20, Math.round(cw * ih / iw));
     dc.width = cw; dc.height = ch;
     dx.drawImage(S.el, ix, iy, iw, ih, 0, 0, cw, ch);
-    var d = dx.getImageData(0, 0, cw, ch).data, sum = 0, n = 0, i;
+    var d = dx.getImageData(0, 0, cw, ch).data, sum = 0, n = 0, i, LS = [];
     // chỉ xét phần bên trong vòng đỏ (hình tròn bán kính 0,41), ngoài đó tô trắng
     for (var py = 0; py < ch; py++) for (var px = 0; px < cw; px++) {
       var u = 0.1 + 0.8 * (px + 0.5) / cw - 0.5, vq = 0.18 + 0.64 * (py + 0.5) / ch - 0.5, q = (py * cw + px) * 4;
-      if (u * u + vq * vq > 0.168) { d[q] = d[q + 1] = d[q + 2] = 255; } else { sum += lum(d, q); n++; }
+      if (u * u + vq * vq > 0.168) { d[q] = d[q + 1] = d[q + 2] = 255; } else { var lq = lum(d, q); sum += lq; n++; if (!(d[q] > d[q + 1] + 40)) LS.push(lq); }
     }
     if (!n) return 0;
     var thr = (sum / n) * 0.62;
+    if (LS.length > 40) { LS.sort(function (a, b) { return a - b; }); var lo = LS[Math.floor(LS.length * 0.05)], hi = LS[Math.floor(LS.length * 0.9)]; if (hi - lo > 40) thr = Math.max(thr, Math.min(lo + (hi - lo) * 0.35, hi - 35)); }
     var bb = darkBox(d, cw, ch, thr, 3);
     if (!bb || bb.h < ch * 0.25 || bb.w < cw * 0.15 || bb.h > ch * 0.97) return 0;
     if (notSpeedShape(d, cw, bb, thr)) { S.sDbg.notSpeed++; return -1; }
@@ -1240,7 +1244,11 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
   function signLoop() {
     if (!S.on) return;
     try { if (cfg.sign && ready()) signStep(Date.now()); } catch (e) {}
-    setTimeout(signLoop, 260 * slowF());
+    setTimeout(signLoop, 220 * signSlow());
+  }
+  function signSlow() {
+    if (!cfg.eco) return 1;
+    return BAT && !BAT.charging && BAT.level < 0.25 ? 2 : 1;
   }
   function signStep(now) {
     var W = vw(), H = vh(), SH = Math.round(SW * H / W);
@@ -1296,11 +1304,11 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
       found++; S.sDbg.ring++;
       var v = readDigits(x0, y0, w, h, W / SW);
       snap(v > 0 ? 'tocdo-' + v : v < 0 ? 'taitrong' : 'vongdo', { x: nx, y: ny, w: w / SW, h: h / SH });
-      if (v < 0) { S.nsB = { x: nx + w / SW / 2, y: ny + h / SH / 2, w: w / SW, t: now }; continue; }
+      if (v < 0) { S.nsB = { x: nx + w / SW / 2, y: ny + h / SH / 2, w: w / SW, h: h / SH, t: now }; continue; }
       if (v) { S.sDbg.ok++; S.sBox = { x: nx, y: ny, w: w / SW, h: h / SH, v: v, t: now }; S.sv.push({ v: v, t: now, x: nx + w / SW / 2, y: ny + h / SH / 2 }); }
     }
     if (cfg.ovt !== 0 && (ovActive(now) || spdActive(now))) endScan(d, yM, now, night);
-    if (cfg.kdc !== 0 && (S.kzN = (S.kzN || 0) + 1) % 2 === 0) kdcScan(d, yM, now, night);
+    if (cfg.kdc !== 0) kdcScan(d, yM, now, night);
     while (S.ovV.length && now - S.ovV[0] > 3000) S.ovV.shift();
     if (S.ovV.length >= 2) { S.ovV = []; ovOk(now); }
     var TV = S.tnV || (S.tnV = []);
@@ -1310,9 +1318,11 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
     while (S.sv.length && now - S.sv[0].t > 3000) S.sv.shift();
     // vừa thấy biển trọng tải/chiều cao ở gần chỗ đó → bỏ các lần đọc số ở chỗ đó (đọc nhầm '10T' thành 10)
     var NB = S.nsB;
-    if (NB && now - NB.t < 3000) S.sv = S.sv.filter(function (e) { return Math.abs(e.x - NB.x) > NB.w * 2.5 || Math.abs(e.y - NB.y) > NB.w * 2.5; });
-    var cnts = {};
-    for (i = 0; i < S.sv.length; i++) { var vv = S.sv[i].v; cnts[vv] = (cnts[vv] || 0) + 1; if (cnts[vv] >= 3) { signOk(vv, now); S.sv = []; break; } }
+    if (NB && now - NB.t < 3000) S.sv = S.sv.filter(function (e) { return e.v > 30 || Math.abs(e.x - NB.x) > NB.w * 0.7 || Math.abs(e.y - NB.y) > (NB.h || NB.w) * 0.7; });
+    // 3 lần cùng số; hoặc 2 lần cùng số mà không có số khác (xe chạy nhanh chỉ kịp thấy biển 1–2 giây)
+    var cnts = {}, nk = 0;
+    for (i = 0; i < S.sv.length; i++) { var vv = S.sv[i].v; if (!cnts[vv]) nk++; cnts[vv] = (cnts[vv] || 0) + 1; }
+    for (var kv in cnts) if (cnts[kv] >= 3 || (cnts[kv] >= 2 && nk === 1)) { signOk(+kv, now); S.sv = []; break; }
   }
   // ---------- Biển cấm rẽ trái P.123a / cấm rẽ phải P.123b / cấm quay đầu P.124a: vòng đỏ, gạch chéo đỏ, mũi tên đen ----------
   var TNG = 16, TNT = null;
@@ -1478,7 +1488,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
     var n = SW * yM, m = new Uint8Array(n), lab = new Uint8Array(n), st = new Int32Array(n), i;
     for (i = 0; i < n; i++) {
       var p = i * 4, r = d[p], g = d[p + 1], b = d[p + 2];
-      if (b > (night ? 60 : 90) && b - r > b * 0.55 && b - g > 15 && g < b * 0.75 && r < (night ? 70 : 95) && lum(d, p) < (night ? 110 : 140)) m[i] = 1;
+      if (b > (night ? 50 : 62) && b - r > b * 0.5 && b - g > 12 && g < b * 0.78 && r < (night ? 70 : 100) && lum(d, p) < (night ? 110 : 145)) m[i] = 1;
       else if (r > (night ? 60 : 90) && r - g > (night ? 30 : 40) && r > b * 0.75) m[i] = 2;
     }
     var hit = 0;
@@ -1496,15 +1506,15 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
         if (py < yM - 1 && m[q + SW] && !lab[q + SW]) { lab[q + SW] = 1; st[sp++] = q + SW; }
       }
       var w = x1 - x0 + 1, h = y1 - y0 + 1, A = w * h;
-      if (cb < 40 || w < 14 || h < 9 || y0 < 1 || x0 < 1 || x1 > SW - 2 || w > SW * 0.4 || h > yM * 0.5) continue;
+      if (cb < 30 || w < 13 || h < 5 || y0 < 1 || x0 < 1 || x1 > SW - 2 || w > SW * 0.4 || h > yM * 0.5) continue;
       var ar = w / h, fb = cb / A;
-      if (ar < 0.9 || ar > 2.4 || fb < 0.3 || fb > 0.85 || cr / A > 0.25) continue;
+      if (ar < 0.9 || ar > 3.4 || fb < 0.3 || fb > 0.9 || cr / A > 0.25) continue;
       hit = kdcBox(d, m, x0, y0, w, h, y1, yM, night);
       if (hit) S.kzB = { w: w / SW, cx: (x0 + w / 2) / SW, t: now };
       var kH = SW * vh() / vw(); snap(hit === 2 ? 'kdc-het' : hit ? 'kdc-vao' : 'kdc-gan', { x: x0 / SW, y: y0 / kH, w: w / SW, h: (S.kzH || h) / kH });
     }
     if (hit) S.kzV.push({ t: now, end: hit === 2 });
-    while (S.kzV.length && now - S.kzV[0].t > 3000) S.kzV.shift();
+    while (S.kzV.length && now - S.kzV[0].t > 4000) S.kzV.shift();
     if (S.kzV.length >= 2) {
       var ne = 0; for (i = 0; i < S.kzV.length; i++) if (S.kzV[i].end) ne++;
       var L = S.kzV.length; S.kzV = [];
