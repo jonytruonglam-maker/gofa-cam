@@ -380,7 +380,7 @@
   <div class="row">Nhắc sắp tới đèn giao thông (khi chạy trên 40 km/h) <input id="sigOn" type="checkbox"></div>
   <div class="row">Khóa ô nhập chữ khi xe đang chạy <input id="lockOn" type="checkbox"></div>
   <div class="row">Báo chỗ cấm dừng, đỗ khi xe dừng lại <input id="stopOn" type="checkbox"></div>
-  <div class="row">Đọc tên đường khi đổi đường <input id="sayRoad" type="checkbox"></div>
+  <div class="row">Đọc tên đường khi đổi đường <input id="sayRoad" type="checkbox"></div><div class="row">Đọc tên đường khi dẫn đường <input id="navName" type="checkbox"></div>
   <div class="row" style="flex-wrap:wrap;gap:8px">Lời chào khi mở app (để trống = không đọc)
     <input id="greet" type="text" maxlength="200" style="flex:1 1 100%;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--surface-2);color:inherit;font-size:15px">
     <button class="btn ghost" id="greetTest" style="width:100%">🔊 Nghe thử</button></div>
@@ -576,7 +576,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
     get(k, d){ try{ const v = localStorage.getItem('gofa_'+k); return v===null? d : JSON.parse(v);}catch(e){return d;} },
     set(k, v){ try{ localStorage.setItem('gofa_'+k, JSON.stringify(v)); }catch(e){} }
   };
-  const cfg = Object.assign({tol:5, vehicle:'car', zone:'urban', sayRoad:false, wake:true, sound:true, layer:0, showPts:false, headingUp:false, tilt:true, traffic:false, signs:true, rest:true, lights:true, lockDrive:true, stopWarn:true, wrongWay:true, sigWarn:true, plate:'', mapMode:'auto', voiceMode:'device', devVoice:'', sosPhone:''}, store.get('cfg', {}));
+  const cfg = Object.assign({tol:5, vehicle:'car', zone:'urban', sayRoad:false, navName:false, wake:true, sound:true, layer:0, showPts:false, headingUp:false, tilt:true, traffic:false, signs:true, rest:true, lights:true, lockDrive:true, stopWarn:true, wrongWay:true, sigWarn:true, plate:'', mapMode:'auto', voiceMode:'device', devVoice:'', sosPhone:''}, store.get('cfg', {}));
   let points = store.get('points', []);
   const saveCfg = () => store.set('cfg', cfg);
 
@@ -2732,7 +2732,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
 
   
   if (!cfg.zoneV2){ cfg.zone = 'auto'; cfg.zoneV2 = 1; saveCfg(); }
-  $('tol').value = cfg.tol; $('vehicle').value = cfg.vehicle; $('zone').value = cfg.zone; $('sayRoad').checked = cfg.sayRoad; $('wake').checked = cfg.wake;
+  if (!store.get('roadOff1')){ cfg.sayRoad = false; cfg.navName = false; saveCfg(); store.set('roadOff1', 1); } $('navName').checked = cfg.navName === true; $('tol').value = cfg.tol; $('vehicle').value = cfg.vehicle; $('zone').value = cfg.zone; $('sayRoad').checked = cfg.sayRoad; $('wake').checked = cfg.wake;
   $('tol').onchange = e=>{ cfg.tol = Math.max(0, +e.target.value||0); saveCfg(); };
   $('vehicle').onchange = e=>{ cfg.vehicle = e.target.value; saveCfg(); lastQuery = null; };
   $('zone').onchange = e=>{ cfg.zone = e.target.value; saveCfg(); lastQuery = null; kdcMan = null; if (last) matchRoad(last); };
@@ -2768,7 +2768,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
     say('Đã ghi tốc độ tối đa ' + v);
   };
   $('spdClear').onclick = ()=>{ $('sheetSpeed').classList.remove('show'); learned = null; limitMine = false; if (last) matchRoad(last); toast('Dùng lại tốc độ theo bản đồ', 1500); };
-  $('sayRoad').onchange = e=>{ cfg.sayRoad = e.target.checked; saveCfg(); };
+  $('sayRoad').onchange = e=>{ cfg.sayRoad = e.target.checked; saveCfg(); }; $('navName').onchange = e=>{ cfg.navName = e.target.checked; saveCfg(); };
   
   if (cfg.greet == null){ cfg.greet = 'Chúc bạn thượng lộ bình an'; saveCfg(); }
   $('greet').value = cfg.greet;
@@ -3333,7 +3333,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
     else if ((s.type === 'new name' || s.type === 'continue') && (!s.mod || s.mod === 'straight')) a = 'đi tiếp';
     return a.trim() + (s.name ? ' vào ' + s.name : '');
   }
-  function arrowSvg(s){
+  function sayStep(s){ return cfg.navName === true ? stepText(s) : stepText(Object.assign({}, s, {g:'', name:''})); } function arrowSvg(s){
     if (s.type === 'arrive') return '<svg viewBox="0 0 48 48"><path d="M14 44V6" stroke="#fff" stroke-width="4"/><path d="M16 7h22l-5 8 5 8H16z" fill="#fff"/></svg>';
     if (s.mod === 'uturn') return '<svg viewBox="0 0 48 48"><path d="M32 42V20a10 10 0 00-20 0v6" fill="none" stroke="#fff" stroke-width="6"/><path d="M4 24l8 12 8-12z" fill="#fff"/></svg>';
     if (/roundabout|rotary/.test(s.type)) return `<svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="10" fill="none" stroke="#fff" stroke-width="5"/><text x="24" y="29" font-size="14" font-weight="800" fill="#fff" text-anchor="middle" font-family="Arial">${s.exit||1}</text></svg>`;
@@ -3541,9 +3541,9 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
       for (const th of ths){
         if (dNext <= th && !n.spoken[n.stepIdx + '@' + th]){
           ths.forEach(t=>{ if (t >= th) n.spoken[n.stepIdx + '@' + t] = 1; });
-          const txt = stepText(st);
+          const txt = sayStep(st);
           const st2 = n.steps[n.stepIdx+1], gap2 = st2 ? n.cum[st2.idx] - n.cum[st.idx] : 1e9;
-          const thn = st2 && st.type !== 'arrive' && gap2 < 150 ? ', rồi ' + stepText(st2) : '';
+          const thn = st2 && st.type !== 'arrive' && gap2 < 150 ? ', rồi ' + sayStep(st2) : '';
           const lh = th !== ths[2] && st.lanes ? laneHint(st.lanes) : '';
           say((th === ths[2] ? cap(txt) + (st.type === 'arrive' ? '' : ' ngay') : fmtDistSay(dNext) + ' nữa ' + txt) + (lh ? ', ' + lh : '') + thn);
           break;
