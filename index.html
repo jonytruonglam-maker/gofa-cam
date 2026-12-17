@@ -15,6 +15,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
 #camBox{position:fixed;z-index:29;left:8px;top:33vh;width:172px;border-radius:12px;overflow:hidden;background:#000;box-shadow:0 3px 14px rgba(0,0,0,.55);border:2px solid #2ec4b6;touch-action:none;display:none;user-select:none}
 #camBox.big{width:min(94vw,560px)}
 #camBox.show{display:block}
+#sgBar::before{content:'CAMERA';order:0;font:800 10px system-ui,Arial;letter-spacing:.06em;color:#2ec4b6;text-align:center;text-shadow:0 1px 2px #000}
 #media{position:relative}
 #crop{overflow:hidden;position:relative}
 #media video,#media img{display:block;width:100%;height:auto}
@@ -1515,12 +1516,12 @@ body.dim #flash{z-index:32}
     try { tcx.clearRect(0, 0, 64, 64); tcx.drawImage(frz(), x0 * k, y0 * k, w * k, h * k, 0, 0, 64, 64); return tnCls(tcx.getImageData(0, 0, 64, 64).data, 64, night); } catch (e) { return 0; }
   }
   var TN_NAME = { L: 'cấm rẽ trái', R: 'cấm rẽ phải', U: 'cấm quay đầu' }, TN_SVG = { L: '<path d="M24 31V21H15" fill="none" stroke="#111" stroke-width="3"/><path d="M16 15.5l-6 5.5 6 5.5z" fill="#111"/>', R: '<path d="M16 31V21h9" fill="none" stroke="#111" stroke-width="3"/><path d="M24 15.5l6 5.5-6 5.5z" fill="#111"/>', U: '<path d="M25 31V18a5 5 0 00-10 0v4" fill="none" stroke="#111" stroke-width="3"/><path d="M10.5 20.5l4.5 6 4.5-6z" fill="#111"/>' };
-  // ---------- Thanh biểu tượng biển: góc trái, ngay trên khung camera (dưới khung nếu không đủ chỗ) ----------
+  // ---------- Thanh biểu tượng biển camera: cột dọc sát cạnh phải khung camera (không nằm cạnh vòng tốc độ của app) ----------
   function sgBar() {
     var b = $('sgBar');
     if (!b) {
       b = document.createElement('div'); b.id = 'sgBar';
-      b.style.cssText = 'position:fixed;z-index:30;left:8px;top:8px;display:flex;align-items:center;gap:6px;pointer-events:none';
+      b.style.cssText = 'position:fixed;z-index:30;left:8px;top:8px;display:flex;align-items:center;gap:6px;padding:5px;border:2px solid #2ec4b6;border-radius:14px;background:rgba(10,20,24,.45);box-sizing:border-box;pointer-events:none';
       document.body.appendChild(b); sgPos(); setInterval(sgPos, 400);
     }
     return b;
@@ -1529,9 +1530,18 @@ body.dim #flash{z-index:32}
     var b = $('sgBar'), c = $('camBox'); if (!b) return;
     var on = 0; for (var i = 0; i < b.children.length; i++) if (b.children[i].style.display !== 'none') on = 1;
     b.style.display = on ? 'flex' : 'none'; if (!on) return;
-    var sh = c && c.classList.contains('show'), l = sh ? c.offsetLeft : 8, t = sh ? c.offsetTop : Math.round(innerHeight * 0.33), bh = b.offsetHeight || 60;
-    var top = t - bh - 6; if (top < 4) top = sh ? t + c.offsetHeight + 6 : 4;
-    b.style.left = Math.max(4, Math.min(innerWidth - b.offsetWidth - 4, l)) + 'px'; b.style.top = top + 'px';
+    var sh = c && c.classList.contains('show'), W = innerWidth, H = innerHeight, l, t, r, bt;
+    if (sh) { l = c.offsetLeft; t = c.offsetTop; r = l + c.offsetWidth; bt = t + c.offsetHeight; }
+    else { l = 8; t = Math.round(H * 0.33); r = l; bt = t; }
+    b.style.flexDirection = 'column';
+    var bw = b.offsetWidth || 74, bh = b.offsetHeight || 80, x, y;
+    if (sh && W - r - 6 >= bw + 4) { x = r + 6; y = t; }
+    else if (sh && l - 6 >= bw + 4) { x = l - bw - 6; y = t; }
+    else {
+      b.style.flexDirection = 'row'; bw = b.offsetWidth || 74; bh = b.offsetHeight || 80;
+      x = l; y = sh ? bt + 6 : t; if (sh && y + bh > H - 4) y = Math.max(4, t - bh - 6);
+    }
+    b.style.left = Math.max(4, Math.min(W - bw - 4, x)) + 'px'; b.style.top = Math.max(4, Math.min(H - bh - 4, y)) + 'px';
   }
   function turnOk(e, now) {
     var k = e.k, isNew = k !== S.tnK || now - S.tnT > 60000;
