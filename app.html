@@ -398,7 +398,7 @@
   <div class="sec">🆘 Khác</div>
   <div class="row">Biển số xe <input id="plate" placeholder="65A-123.45" style="width:120px;padding:6px;border-radius:8px;border:1px solid #333;background:var(--panel2);color:var(--text)"><button class="btn ghost" id="finesBtn" style="padding:6px 10px">Tra phạt nguội</button></div>
   <div class="row">SĐT người thân (SOS) <input id="sosPhone" type="tel" placeholder="09xx xxx xxx" style="width:150px;padding:6px;border-radius:8px;border:1px solid #333;background:var(--panel2);color:var(--text)"></div>
-  <p style="font-size:12px;color:var(--muted);line-height:1.5">Biển tốc độ lấy từ dữ liệu OpenStreetMap. Đường nào chưa có dữ liệu thì app ước tính theo loại đường và khu vực (hiện chữ "ước tính"). Luôn ưu tiên biển báo thực tế trên đường.</p>
+  <p style="font-size:12px;color:var(--muted);line-height:1.5">Biển tốc độ lấy từ dữ liệu OpenStreetMap. Đường nào chưa có số thì vòng tốc độ hiện "--", app không tự đặt số theo khu dân cư. Luôn ưu tiên biển báo thực tế trên đường.</p>
 </div>
 
 
@@ -944,7 +944,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
       if (t.ref && t.name && !t.name.includes(t.ref)) roadName = t.ref + ' · ' + t.name;
     }
     limitZone = false;
-    if (best && cfg.zoneLim !== false){
+    if (best && cfg.zoneLim === true){
       const zl = defaultLimit(best.tg);
       if (!curLimit && zl){ curLimit = zl; limitEstimated = true; limitZone = true; }
       else if (curLimit && zl && isUrban() && (limitTT || limitHere) && curLimit > zl){ curLimit = zl; limitEstimated = true; limitTT = false; limitHere = false; limitZone = true; }
