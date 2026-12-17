@@ -1054,7 +1054,7 @@ body.dim #flash{z-index:32}
   }
   function snap(kind, box) {
     if (!cfg.snap || !S.el) return;
-    var now = Date.now(), gap = kind === 'vongdo' || kind === 'gachcheo' || kind === 'kdc-gan' ? 60000 : 2500;
+    var now = Date.now(), gap = kind === 'vongdo' || kind === 'gachcheo' || kind === 'kdc-loai' ? 60000 : 2500;
     if (now - (snapLast[kind] || 0) < gap) return;
     snapLast[kind] = now;
     try {
@@ -1457,6 +1457,30 @@ body.dim #flash{z-index:32}
     try { for (var i = 0; i < w.frames.length; i++) postAll(w.frames[i], msg, depth - 1); } catch (e) {}
   }
   // ---------- Biển khu đông dân cư: R.420 bắt đầu (chữ nhật ngang nền xanh, hình nhà trắng ở nửa dưới), R.421 hết (thêm gạch chéo đỏ) ----------
+  function kdcHouse(d, m, x0, y0, w, h, wT) {
+    var ya = Math.round(y0 + h * 0.3), yz = Math.round(y0 + h * 0.95), lo = [], tp = [], fs = 0, nc = 0, up = 0, ut = 0, x, y;
+    for (x = Math.round(x0 + w * 0.1); x < x0 + w * 0.9; x++) {
+      var t = -1, b = -1, n = 0, rd = 0, rb = 0;
+      for (y = ya; y < yz; y++) {
+        var k = y * SW + x, p = k * 4, mx = Math.max(d[p], d[p + 1], d[p + 2]), mn = Math.min(d[p], d[p + 1], d[p + 2]);
+        if (m[k] === 2) { if (t >= 0) rd++; }
+        else if (!m[k] && lum(d, p) > wT && mx - mn < 75) { if (t < 0) t = y; b = y; n++; rb = rd; }
+      }
+      if (b < 0) continue;
+      nc++; lo.push(b); tp.push(t); fs += n / Math.max(1, b - t + 1 - rb);
+    }
+    for (y = Math.round(y0 + h * 0.12); y < Math.round(y0 + h * 0.4); y++) for (x = Math.round(x0 + w * 0.1); x < x0 + w * 0.9; x++) {
+      var k2 = y * SW + x, p2 = k2 * 4; ut++;
+      if (!m[k2] && lum(d, p2) > wT && Math.max(d[p2], d[p2 + 1], d[p2 + 2]) - Math.min(d[p2], d[p2 + 1], d[p2 + 2]) < 75) up++;
+    }
+    if (nc < w * 0.8 * 0.7 || fs / nc < 0.75 || (ut && up / ut > 0.12)) return false;
+    lo.sort(function (a, b) { return a - b; }); tp.sort(function (a, b) { return a - b; });
+    var bm = lo[lo.length >> 1], tol = Math.max(1, h * 0.08), fl = 0, i;
+    for (i = 0; i < lo.length; i++) if (Math.abs(lo[i] - bm) <= tol) fl++;
+    var bf = (bm - y0) / h, tf = (tp[tp.length >> 1] - y0) / h;
+    var sp = tp[Math.floor(tp.length * 0.8)] - tp[Math.floor(tp.length * 0.2)];
+    return fl >= lo.length * 0.7 && bf >= 0.6 && bf <= 0.88 && tf >= 0.38 && sp >= Math.max(1, Math.round(h * 0.06));
+  }
   function kdcCheck(d, m, x0, y0, w, h, night) {
     var wT = night ? 95 : 140, ix0 = x0 + w * 0.08, ix1 = x0 + w * 0.92;
     function band(fa, fb, cols) {
@@ -1477,6 +1501,7 @@ body.dim #flash{z-index:32}
     var cov = 0; for (var c = 0; c < cols.length; c++) cov += cols[c];
     cov = cols.length ? cov / cols.length : 0;
     if (!(mid >= 0.4 && top <= 0.15 && bot <= 0.15 && cov >= 0.6)) return 0;
+    if (w > h * 1.7 && !kdcHouse(d, m, x0, y0, w, h, wT)) return 0;
     function red(X, Y) {
       if (X < 0 || X >= SW || Y < 0 || (Y + 1) * SW > m.length) return 0;
       var k = Y * SW + X, p = k * 4;
@@ -1500,7 +1525,7 @@ body.dim #flash{z-index:32}
     return rf >= 0.012 ? 0 : 1;
   }
   function kdcBox(d, m, x0, y0, w, h, y1, yM, night) {
-    var a0 = Math.round(x0 + w * 0.15), a1 = Math.round(x0 + w * 0.85), gap = 0, yb = -1, y, x, nb, r, q;
+    var a0 = Math.round(x0 + w * 0.15), a1 = Math.round(x0 + w * 0.85), gap = 0, yb = -1, y, x, nb, r, q, shp = 0;
     S.kzH = h;
     for (y = y1 + 1; y < yM && y <= y1 + w; y++) {
       nb = 0; for (x = a0; x < a1; x++) if (m[y * SW + x] === 1) nb++;
@@ -1510,10 +1535,11 @@ body.dim #flash{z-index:32}
     }
     if (yb >= 0) {
       var h2 = yb - y0 + 1; q = w / h2;
-      if (q >= 0.95 && q <= 1.7) { r = kdcCheck(d, m, x0, y0, w, h2, night); if (r) { S.kzH = h2; return r; } }
+      if (q >= 0.95 && q <= 4.2) { r = kdcCheck(d, m, x0, y0, w, h2, night); if (r) { S.kzH = h2; return r; } shp = 1; }
     }
     q = w / h;
-    return q >= 0.95 && q <= 1.7 ? kdcCheck(d, m, x0, y0, w, h, night) : 0;
+    if (q >= 0.95 && q <= 4.2) { r = kdcCheck(d, m, x0, y0, w, h, night); if (r) return r; shp = 1; }
+    return shp ? -1 : 0;
   }
   function kdcScan(d, yM, now, night) {
     var n = SW * yM, m = new Uint8Array(n), lab = new Uint8Array(n), st = new Int32Array(n), i;
@@ -1539,10 +1565,12 @@ body.dim #flash{z-index:32}
       var w = x1 - x0 + 1, h = y1 - y0 + 1, A = w * h;
       if (cb < 30 || w < 13 || h < 5 || y0 < 1 || x0 < 1 || x1 > SW - 2 || w > SW * 0.4 || h > yM * 0.5) continue;
       var ar = w / h, fb = cb / A;
-      if (ar < 0.9 || ar > 3.4 || fb < 0.3 || fb > 0.9 || cr / A > 0.25) continue;
+      if (ar < 0.9 || ar > 5 || fb < 0.3 || fb > 0.9 || cr / A > 0.25) continue;
       hit = kdcBox(d, m, x0, y0, w, h, y1, yM, night);
-      if (hit) S.kzB = { w: w / SW, cx: (x0 + w / 2) / SW, t: now };
-      var kH = SW * vh() / vw(); snap(hit === 2 ? 'kdc-het' : hit ? 'kdc-vao' : 'kdc-gan', { x: x0 / SW, y: y0 / kH, w: w / SW, h: (S.kzH || h) / kH });
+      if (hit > 0) S.kzB = { w: w / SW, cx: (x0 + w / 2) / SW, t: now };
+      var kH = SW * vh() / vw();
+      if (hit) snap(hit === 2 ? 'kdc-het' : hit > 0 ? 'kdc-vao' : 'kdc-loai', { x: x0 / SW, y: y0 / kH, w: w / SW, h: (S.kzH || h) / kH });
+      if (hit < 0) hit = 0;
     }
     if (hit) S.kzV.push({ t: now, end: hit === 2 });
     while (S.kzV.length && now - S.kzV[0].t > 4000) S.kzV.shift();
