@@ -33,6 +33,58 @@
   } catch (e) {}
 })();
 </script>
+<script>
+(function(){
+  var VER = 'v94', SRC = 'app', MAXDAY = 40;
+  var Q = [], SEEN = {}, busy = false, tm = 0;
+  function lsGet(k, d){ try { var v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }
+  function lsSet(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  function save(){ lsSet('ht_errq', Q.slice(-30)); }
+  function dev(){ var d = lsGet('gofa_dev', '') || ''; var ua = navigator.userAgent || '', i = ua.indexOf('('), j = ua.indexOf(')', i + 1), m = i >= 0 && j > i ? ua.slice(i + 1, j) : ''; return (d + ' ' + m).slice(0, 90); }
+  function pos(){ try { var p = window.htPos && window.htPos(); if (p && p.lat) return p; } catch (e) {} return null; }
+  var NET = /failed to fetch|networkerror|load failed|network|timeout|timed out|mất mạng|no server|no gs|abort/i;
+  function later(ms){ if (!tm) tm = setTimeout(function(){ tm = 0; flush(); }, ms); }
+  function add(type, msg, detail){
+    try {
+      msg = String(msg == null ? '' : (msg.message || msg)).slice(0, 400);
+      if (!msg || msg === 'Script error.') return;
+      if (type !== 'js' && type !== 'thu' && NET.test(msg)) return;
+      var key = type + '|' + msg.slice(0, 160), s = SEEN[key];
+      if (s) { s.n++; return; }
+      var day = lsGet('ht_errday', {d: '', n: 0}), today = new Date().toDateString();
+      if (!day || day.d !== today) day = {d: today, n: 0};
+      if (day.n >= MAXDAY) return;
+      day.n++; lsSet('ht_errday', day);
+      var p = pos();
+      s = {src: SRC, ver: VER, type: type, msg: msg, detail: String(detail || '').slice(0, 1500), n: 1, at: Date.now(),
+        lat: p ? +(+p.lat).toFixed(5) : '', lon: p ? +(+p.lon).toFixed(5) : '',
+        spd: p && p.spd != null ? Math.round(p.spd * 3.6) : '', dev: dev()};
+      SEEN[key] = s; Q.push(s); save(); later(60000);
+    } catch (e) {}
+  }
+  function flush(){
+    if (busy || !Q.length) return;
+    if (!(window.google && google.script && google.script.run)) return;
+    busy = true;
+    var rows = Q.slice(0, 20);
+    try {
+      google.script.run.withSuccessHandler(function(){ Q = Q.slice(rows.length); save(); busy = false; if (Q.length) later(5000); })
+        .withFailureHandler(function(){ busy = false; }).logErr(rows);
+    } catch (e) { busy = false; }
+  }
+  try { var old = lsGet('ht_errq', []); if (old && old.length) { Q = old.slice(-30); later(20000); } } catch (e) {}
+  window.addEventListener('error', function(e){
+    if (!e) return;
+    var f = e.filename ? String(e.filename).split('/').pop().slice(0, 60) : '';
+    add('js', e.message, f + ':' + e.lineno + ':' + e.colno + (e.error && e.error.stack ? ' | ' + e.error.stack : ''));
+  });
+  window.addEventListener('unhandledrejection', function(e){ var r = e && e.reason; add('promise', r, r && r.stack); });
+  window.htErr = function(type, fn, e){ add(type || 'khac', (fn ? fn + ': ' : '') + String((e && e.message) || e || ''), e && e.stack); };
+  setInterval(flush, 180000);
+  function thu(){ setTimeout(function(){ add('thu', 'Dòng thử: app gửi lỗi được', ''); flush(); }, 4000); }
+  setTimeout(function(){ try { var gu = window.google && google.script && google.script.url; if (/[?&]errtest=1/.test(location.search)) thu(); else if (gu && gu.getLocation) gu.getLocation(function(l){ if (l && l.parameter && l.parameter.errtest) thu(); }); } catch (e) {} }, 2000);
+})();
+</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Hoa Tiêu</title>
@@ -440,7 +492,7 @@
   <p style="font-size:13px;color:var(--muted);margin-top:0">Bấm đúng số trên biển vừa đi qua. App nhớ cho đoạn đường này theo chiều đang đi, lần sau ưu tiên số này hơn bản đồ.</p>
   <div id="spdBtns" style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px"></div>
   <button class="btn ghost" id="spdClear" style="margin-top:14px;width:100%">Hết đoạn giới hạn – dùng lại số của bản đồ</button>
-  <button class="btn ghost" id="spdDel" style="margin-top:10px;width:100%;color:var(--danger-text);border-color:var(--danger-text)">🗑 Xóa số đã ghi ở đây</button>
+  <button class="btn ghost" id="spdDel" style="margin-top:10px;width:100%;color:var(--danger-text);border-color:var(--danger-text)">🗑 Xóa số đã ghi ở đây</button>   <button class="btn ghost" id="spdKdc" style="margin-top:10px;width:100%">🏘 Báo đang trong khu dân cư</button>
 </div>
 
 
@@ -663,7 +715,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
   let destMarker = null;
 
   
-  let follow = true, last = null, heading = 0;
+  let follow = true, last = null, heading = 0; window.htPos = function(){ return last; };
   let curLimit = null, limitEstimated = false, roadName = '', lastRoadName = '', limitMine = false, limitTT = false;
   let lastQuery = null, querying = false;
   let overSince = 0, lastWarn = 0, wasOver = false;
@@ -717,7 +769,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
     if (ttsCache.has(key)) return playB64(ttsCache.get(key));
     google.script.run
       .withSuccessHandler(b64=>{ if (!b64) return sayDevice(text); if (ttsCache.size > 80) ttsCache.delete(ttsCache.keys().next().value); ttsCache.set(key, b64); playB64(b64); })
-      .withFailureHandler(err=>{ sayDevice(text); if (!say._warned){ say._warned = 1; toast('Giọng miền Nam chưa chạy được: ' + ((err && err.message) || err) + '. Tạm dùng giọng máy.', 6000); } })
+      .withFailureHandler(err=>{ try{ window.htErr && htErr('server', 'tts', err); }catch(x){} sayDevice(text); if (!say._warned){ say._warned = 1; toast('Giọng miền Nam chưa chạy được: ' + ((err && err.message) || err) + '. Tạm dùng giọng máy.', 6000); } })
       .tts(text, voice);
   }
   let actx = null;
@@ -877,7 +929,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
       `way(${bb})[landuse~"^(residential|commercial|retail)$"];out geom;` +
       `node(${bb})[place~"^(city|town|suburb|quarter|neighbourhood|village)$"];out;`;
     const NODE_KIND = {crossing:'crossing', toll_booth:'toll', school:'school', kindergarten:'school', traffic_signals:'signals', stop:'stop', give_way:'give_way', level_crossing:'railway', bump:'bump', hump:'bump', table:'bump', cushion:'bump'};
-    const KEEP = ['bridge','tunnel','highway','maxspeed','maxspeed:hgv','maxspeed:bus','maxspeed:motorcycle','name','ref','oneway','lanes','motor_vehicle','motorcar','access','maxweight','maxheight','maxwidth','width'];
+    const KEEP = ['tunnel','highway','maxspeed','maxspeed:hgv','maxspeed:bus','maxspeed:motorcycle','name','ref','oneway','lanes','motor_vehicle','motorcar','access','maxweight','maxheight','maxwidth','width'];
     try{
       if (!Object.keys(roadTiles).length) netState = 'loading';
       const j = await overpass(q, 25000);
@@ -1033,9 +1085,9 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
     el.className = u ? 'in' : 'out';
     el.innerHTML = signSvg(u ? 'urban_in' : 'urban_out') + '<small>' + (u ? 'Khu đông dân cư' : cfg.zone === 'auto' && autoUrban == null ? 'Chưa thấy biển' : 'Hết khu đông dân cư') + (kdcMan || cfg.zone !== 'auto' ? ' ✋' : '') + '</small>';
     el.title = zoneWhy;
-    el.style.display = last ? 'block' : 'none';
+    const now = Date.now(), uk = u ? 1 : (autoUrban == null && cfg.zone === 'auto' ? -1 : 0); if (uk !== kdcLastU){ kdcLastU = uk; kdcOutT = uk === 0 ? now : -1; } const outOn = !u && kdcOutT > 0 && now - kdcOutT < KDC_OUT_MS; el.style.display = last && (u || outOn) ? 'block' : 'none'; if (outOn){ clearTimeout(kdcOutTm); kdcOutTm = setTimeout(renderKdc, KDC_OUT_MS - (now - kdcOutT) + 50); } const sk = $('spdKdc'); if (sk) sk.textContent = u ? '🌾 Báo đã ra khỏi khu dân cư' : '🏘 Báo đang trong khu dân cư';
   }
-  function kdcToggle(){
+  function kdcToggle(){ kdcLastU = null;
     if (cfg.zone !== 'auto'){ toast('Cài đặt đang khóa vùng – vào Cài đặt chọn lại Tự nhận biết', 3000); return; }
     const u = !isUrban();
     kdcMan = {u:u, odo:trip.dist || 0}; kdcCam = null; kdcNet = null; autoUrban = u; zoneVotes = 0; zoneT = 0; zoneWhy = 'anh chỉnh tay';
@@ -1044,12 +1096,12 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
     say((u ? 'Đã chỉnh, trong khu dân cư' : 'Đã chỉnh, ngoài khu dân cư') + (curLimit ? ', tốc độ ' + curLimit : ''));
     toast((u ? '🏘 Trong khu dân cư' : '🌾 Ngoài khu dân cư') + ' – giữ 3 km, sau đó theo biển camera thấy. Bấm lại để đổi.', 4000);
   }
-    var netSigns = [], netSignAt = null, netSignT = 0, netSignBusy = false, netHit = {}; function netSignsLoad(p){ if (netSignBusy || cfg.netSigns === false || !window.google || !google.script || !google.script.run) return; const now = Date.now(); if (now - netSignT < 60000) return; if (netSignAt && dist(netSignAt, p) < 2000 && now - netSignT < 1800000) return; netSignBusy = true; netSignT = now; const at = {lat:p.lat, lon:p.lon}; google.script.run.withSuccessHandler(function(r){ netSignBusy = false; if (r && r.length != null){ netSigns = r; netSignAt = at; renderNetSigns(); } }) .withFailureHandler(function(){ netSignBusy = false; }).getSigns(p.lat, p.lon, 5, 1); } function netSignsCheck(p){ if (ovtNet && (trip.dist || 0) - ovtNet.odo > 5000) ovtNet = null; if (cfg.netSigns === false || !netSigns.length || !(p.spd > 3)) return; const now = Date.now(); kdcHintCheck(p, now); for (const s of netSigns){ if (s.hd == null || (s.n || 0) < 2 || !/^(kdc_|cam_vuot|het_)/.test(String(s.loai)) || Math.abs(s.lat - p.lat) > 0.0006 || Math.abs(s.lon - p.lon) > 0.0006) continue; if (dist(p, s) > 45) continue; let df = Math.abs(heading - s.hd) % 360; df = Math.min(df, 360 - df); if (df > 45) continue; if (netHit[s.id] && now - netHit[s.id] < 600000) continue; netHit[s.id] = now; netSignApply(s.loai); } } function kdcHintCheck(p, now){ if (cfg.cam === false || window.top === window.self) return; for (const s of netSigns){ if (s.loai !== 'kdc_vao' && s.loai !== 'kdc_ra') continue; if (s.hd == null || Math.abs(s.lat - p.lat) > 0.004 || Math.abs(s.lon - p.lon) > 0.004) continue; const d = dist(p, s); if (d > 300 || d < 5) continue; let df = Math.abs(heading - s.hd) % 360; df = Math.min(df, 360 - df); if (df > 45) continue; let db = Math.abs(bearing(p, s) - heading) % 360; db = Math.min(db, 360 - db); if (db > 40) continue; const hk = 'h' + s.id; if (netHit[hk] && now - netHit[hk] < 300000) continue; netHit[hk] = now; try { window.top.postMessage({gofaKdcHint: s.loai === 'kdc_vao' ? 1 : 2, d: Math.round(d)}, '*'); } catch (e) {} } } function netSignApply(t){ if (t === 'kdc_vao' || t === 'kdc_ra') return; if (t === 'cam_vuot'){ ovtNet = {odo:trip.dist || 0}; return; } const had = !!ovtNet; ovtNet = null; if (t === 'het_cam_vuot'){ if (had) say('Hết đoạn cấm vượt'); return; } if (t === 'het_moi_lenh'){ let cl = had; if (CS && !limitMine){ CS = null; if (limitCam){ limitCam = false; curLimit = null; } cl = true; if (last) matchRoad(last); } if (cl) say('Hết mọi lệnh cấm'); } } function kdcNetSet(u){ if (cfg.zone !== 'auto' || kdcMan || kdcCam) return; kdcNet = {u:u, odo:trip.dist || 0}; if (kdcCellM !== null) return; zoneWhy = 'biển đã ghi trên mạng'; zoneVotes = 0; zoneT = 0; if (autoUrban !== u){ autoUrban = u; zoneChangeT = Date.now(); if (last) matchRoad(last); say((u ? 'Vào khu dân cư' : 'Ra khỏi khu dân cư') + (limitZone && curLimit ? ', tốc độ tối đa ' + curLimit : '')); } renderKdc(); }   function shortRoad(n){ return String(n).normalize('NFC').replace(/^Quốc lộ\s*/i, 'QL ').replace(/^Tỉnh lộ\s*/i, 'TL ').replace(/^Đường tỉnh\s*/i, 'ĐT ').replace(/^Hương lộ\s*/i, 'HL ').replace(/^Đường huyện\s*/i, 'ĐH ').replace(/^Đường\s+/i, '').replace(/\s+-\s+/g, ' · '); } function fitRoad(rd){ const kd = $('kdc'); if (!rd){ if (kd) kd.style.top = ''; if (kd) delete kd.dataset.rw; return; } if (!rd.parentNode || rd.parentNode.id !== 'signs') return; const key = rd.textContent + '|' + innerWidth; if (rd.dataset.fk === key) return; rd.style.fontSize = ''; rd.classList.remove('two'); rd.title = ''; const full = rd.textContent; let fs = 16; while (rd.scrollWidth > rd.clientWidth + 1 && fs > 13){ fs--; rd.style.fontSize = fs + 'px'; } if (rd.scrollWidth > rd.clientWidth + 1){ const sh = shortRoad(full); if (sh !== full){ rd.textContent = sh; rd.title = full; } } if (rd.scrollWidth > rd.clientWidth + 1) rd.classList.add('two'); rd.dataset.fk = rd.textContent + '|' + innerWidth; if (kd) kd.style.top = (rd.offsetTop + rd.offsetHeight + 6) + 'px'; }   const NET_SIGN = {kdc_vao:['urban_in','bắt đầu khu dân cư','vào khu dân cư'], kdc_ra:['urban_out','hết khu dân cư','ra khỏi khu dân cư'], cam_vuot:['no_overtake','cấm vượt','cấm vượt'], het_cam_vuot:[null,'hết cấm vượt','hết cấm vượt'], het_moi_lenh:[null,'hết mọi lệnh cấm','hết mọi lệnh cấm'], cam_re_trai:['no_left_turn','cấm rẽ trái','cấm rẽ trái'], cam_re_phai:['no_right_turn','cấm rẽ phải','cấm rẽ phải'], cam_quay_dau:['no_u_turn','cấm quay đầu','cấm quay đầu']}; function netSignInfo(t){ const m = /^toc_do_(\d+)$/.exec(String(t)); if (m) return {k:'maxweight', txt:m[1], name:'tốc độ ' + m[1], say:'tốc độ tối đa ' + m[1]}; const a = NET_SIGN[t] || [null, String(t), String(t)]; return {k:a[0], txt:'', name:a[1], say:a[2]}; } function offPt(p, brg, m){ const r = brg * Math.PI / 180, cs = Math.cos(p.lat * Math.PI / 180), k = m / 111320, kl = k / cs; return {lat: p.lat + k * Math.cos(r), lon: p.lon + kl * Math.sin(r)}; }   function signPos(d, x){ if (!last) return null; if (!(last.spd > 1.5) || !(d > 0)) return {lat:last.lat, lon:last.lon}; return offPt(offPt(last, heading, Math.min(d, 150)), heading + 90, Math.max(-15, Math.min(15, +x || 0))); } let netLayer = null, signUpLast = {}; function renderNetSigns(){ try { if (!netLayer) netLayer = L.layerGroup().addTo(map); netLayer.clearLayers(); if (cfg.netSigns === false) return; for (const s of netSigns){ const f = netSignInfo(s.loai); if (!f.k) continue; const ic = L.divIcon({className:'netSg', html:`<div style="width:26px;height:26px;opacity:${s.n >= 2 ? 1 : 0.55}">${signSvg(f.k, f.txt)}</div>`, iconSize:[26,26], iconAnchor:[13,13]}); L.marker([s.lat, s.lon], {icon:ic, zIndexOffset:300}).addTo(netLayer).bindPopup(function(){ return netSignPop(s); }); } } catch (e) {} } function netSignPop(s){ const f = netSignInfo(s.loai), el = document.createElement('div'); el.innerHTML = `<b>Biển ${f.name}</b><br>Camera đã thấy ${s.n} lần${s.n >= 2 ? '' : ' (dấu mờ: mới thấy 1 lần)'}<br>`; const b = document.createElement('button'); b.textContent = '🗑 Xoá biển ghi nhầm'; b.style.cssText = 'margin-top:6px;padding:6px 10px;border-radius:8px;border:0;background:#e0262f;color:#fff;font-weight:700'; b.onclick = function(){ b.disabled = true; google.script.run.withSuccessHandler(function(){ netSigns = netSigns.filter(z=>z.id !== s.id); renderNetSigns(); map.closePopup(); toast('Đã xoá biển ' + f.name, 2000); }).withFailureHandler(function(){ b.disabled = false; toast('Chưa xoá được, thử lại sau', 2500); }).delSign(s.id); }; el.appendChild(b); return el; } function netSignGot(t, sp, hd, r){ if (!r || !r.id) return; const f = netSignInfo(t), s = netSigns.find(z=>z.id === String(r.id)); if (s) s.n = r.n; else netSigns.push({id:String(r.id), loai:t, lat:sp.lat, lon:sp.lon, n:r.n || 1, hd:hd}); renderNetSigns(); toast('📍 Đã ghi biển ' + f.name + ' lên bản đồ' + (r.n > 1 ? ' (lần ' + r.n + ')' : ''), 3000); }   function netAhead(p){ const out = []; if (cfg.netSigns === false || !netSigns.length) return out; for (const s of netSigns){ const f = netSignInfo(s.loai); if (!f.k || /^kdc_/.test(s.loai)) continue; if (Math.abs(s.lat - p.lat) > 0.004 || Math.abs(s.lon - p.lon) > 0.004) continue; const d = dist(p, s); if (d > 300 || d < 8) continue; if (s.hd != null && p.spd > 2){ let df = Math.abs(heading - s.hd) % 360; df = Math.min(df, 360 - df); if (df > 45) continue; } const dr = d > 100 ? Math.round(d * 0.02) * 50 : Math.round(d * 0.1) * 10; out.push({k:f.k, txt:f.txt, label:'Biển ' + f.name + ' (đã ghi)', lat:s.lat, lon:s.lon, d:d, wd:Math.max(220, p.spd * 14), say:'Còn ' + dr + ' mét, ' + f.say}); } return out; } function signUp(t, d, x){ try { if (!last || !window.google || !google.script || !google.script.run) return; const sp = signPos(d, x), hd = last.spd > 1.5 ? Math.round(heading) : null, now = Date.now(), o = signUpLast[t]; if (o && now - o.t < 60000 && dist(o, sp) < 200) return; signUpLast[t] = {t:now, lat:sp.lat, lon:sp.lon}; google.script.run.withSuccessHandler(function(r){ netSignGot(t, sp, hd, r); }).withFailureHandler(function(){}).addSign(t, sp.lat, sp.lon, deviceId, hd); } catch (e) {} } function signUpOld_(t){
+    var netSigns = [], netSignAt = null, netSignT = 0, netSignBusy = false, netHit = {}; function netSignsLoad(p){ if (netSignBusy || cfg.netSigns === false || !window.google || !google.script || !google.script.run) return; const now = Date.now(); if (now - netSignT < 60000) return; if (netSignAt && dist(netSignAt, p) < 2000 && now - netSignT < 1800000) return; netSignBusy = true; netSignT = now; const at = {lat:p.lat, lon:p.lon}; google.script.run.withSuccessHandler(function(r){ netSignBusy = false; if (r && r.length != null){ netSigns = r; netSignAt = at; renderNetSigns(); } }) .withFailureHandler(function(){ netSignBusy = false; }).getSigns(p.lat, p.lon, 5, 1); } function netSignsCheck(p){ if (ovtNet && (trip.dist || 0) - ovtNet.odo > 5000) ovtNet = null; if (cfg.netSigns === false || !netSigns.length || !(p.spd > 3)) return; const now = Date.now(); kdcHintCheck(p, now); for (const s of netSigns){ if (s.hd == null || (s.n || 0) < 2 || !/^(kdc_|cam_vuot|het_)/.test(String(s.loai)) || Math.abs(s.lat - p.lat) > 0.0006 || Math.abs(s.lon - p.lon) > 0.0006) continue; if (dist(p, s) > 45) continue; let df = Math.abs(heading - s.hd) % 360; df = Math.min(df, 360 - df); if (df > 45) continue; if (netHit[s.id] && now - netHit[s.id] < 600000) continue; netHit[s.id] = now; netSignApply(s.loai); } } function kdcHintCheck(p, now){ if (cfg.cam === false || window.top === window.self) return; for (const s of netSigns){ if (s.loai !== 'kdc_vao' && s.loai !== 'kdc_ra') continue; if (s.hd == null || Math.abs(s.lat - p.lat) > 0.004 || Math.abs(s.lon - p.lon) > 0.004) continue; const d = dist(p, s); if (d > 300 || d < 5) continue; let df = Math.abs(heading - s.hd) % 360; df = Math.min(df, 360 - df); if (df > 45) continue; let db = Math.abs(bearing(p, s) - heading) % 360; db = Math.min(db, 360 - db); if (db > 40) continue; const hk = 'h' + s.id; if (netHit[hk] && now - netHit[hk] < 300000) continue; netHit[hk] = now; try { window.top.postMessage({gofaKdcHint: s.loai === 'kdc_vao' ? 1 : 2, d: Math.round(d)}, '*'); } catch (e) {} } } var hdOk = false, hdHist = [], uturnN = 0; function uturnCheck(p){ if (!(p.spd > 3) || !hdOk) return; const o = trip.dist || 0; let rev = false; for (const e of hdHist){ if (o - e.o < 250 && angDiff(heading, e.h) > 150){ rev = true; break; } } if (rev){ if (++uturnN >= 2){ uturnN = 0; hdHist = []; uturnClear(); } return; } uturnN = 0; hdHist.push({o:o, h:heading}); while (hdHist.length && (o - hdHist[0].o > 250 || hdHist.length > 120)) hdHist.shift(); } function uturnClear(){ let ch = false; if (learned){ learned = null; limitMine = false; ch = true; } if (CS){ CS = null; if (limitCam){ limitCam = false; curLimit = null; } ch = true; } if (ovtNet){ ovtNet = null; ch = true; } if (ch && last) matchRoad(last); } var kdcLastU = null, kdcOutT = -1, kdcOutTm = 0; var KDC_OUT_MS = 20000; function netSignApply(t){ if (t === 'kdc_vao' || t === 'kdc_ra') return; if (t === 'cam_vuot'){ ovtNet = {odo:trip.dist || 0}; return; } const had = !!ovtNet; ovtNet = null; if (t === 'het_cam_vuot'){ if (had) say('Hết đoạn cấm vượt'); return; } if (t === 'het_moi_lenh'){ let cl = had; if (CS && !limitMine){ CS = null; if (limitCam){ limitCam = false; curLimit = null; } cl = true; if (last) matchRoad(last); } if (cl) say('Hết mọi lệnh cấm'); } } function kdcNetSet(u){ if (cfg.zone !== 'auto' || kdcMan || kdcCam) return; kdcNet = {u:u, odo:trip.dist || 0}; if (kdcCellM !== null) return; zoneWhy = 'biển đã ghi trên mạng'; zoneVotes = 0; zoneT = 0; if (autoUrban !== u){ autoUrban = u; zoneChangeT = Date.now(); if (last) matchRoad(last); say((u ? 'Vào khu dân cư' : 'Ra khỏi khu dân cư') + (limitZone && curLimit ? ', tốc độ tối đa ' + curLimit : '')); } renderKdc(); }   function shortRoad(n){ return String(n).normalize('NFC').replace(/^Quốc lộ\s*/i, 'QL ').replace(/^Tỉnh lộ\s*/i, 'TL ').replace(/^Đường tỉnh\s*/i, 'ĐT ').replace(/^Hương lộ\s*/i, 'HL ').replace(/^Đường huyện\s*/i, 'ĐH ').replace(/^Đường\s+/i, '').replace(/\s+-\s+/g, ' · '); } function fitRoad(rd){ const kd = $('kdc'); if (!rd){ if (kd) kd.style.top = ''; if (kd) delete kd.dataset.rw; return; } if (!rd.parentNode || rd.parentNode.id !== 'signs') return; const key = rd.textContent + '|' + innerWidth; if (rd.dataset.fk === key) return; rd.style.fontSize = ''; rd.classList.remove('two'); rd.title = ''; const full = rd.textContent; let fs = 16; while (rd.scrollWidth > rd.clientWidth + 1 && fs > 13){ fs--; rd.style.fontSize = fs + 'px'; } if (rd.scrollWidth > rd.clientWidth + 1){ const sh = shortRoad(full); if (sh !== full){ rd.textContent = sh; rd.title = full; } } if (rd.scrollWidth > rd.clientWidth + 1) rd.classList.add('two'); rd.dataset.fk = rd.textContent + '|' + innerWidth; if (kd) kd.style.top = (rd.offsetTop + rd.offsetHeight + 6) + 'px'; }   const NET_SIGN = {kdc_vao:['urban_in','bắt đầu khu dân cư','vào khu dân cư'], kdc_ra:['urban_out','hết khu dân cư','ra khỏi khu dân cư'], cam_vuot:['no_overtake','cấm vượt','cấm vượt'], het_cam_vuot:[null,'hết cấm vượt','hết cấm vượt'], het_moi_lenh:[null,'hết mọi lệnh cấm','hết mọi lệnh cấm'], cam_re_trai:['no_left_turn','cấm rẽ trái','cấm rẽ trái'], cam_re_phai:['no_right_turn','cấm rẽ phải','cấm rẽ phải'], cam_quay_dau:['no_u_turn','cấm quay đầu','cấm quay đầu']}; function netSignInfo(t){ const m = /^toc_do_(\d+)$/.exec(String(t)); if (m) return {k:'maxweight', txt:m[1], name:'tốc độ ' + m[1], say:'tốc độ tối đa ' + m[1]}; const a = NET_SIGN[t] || [null, String(t), String(t)]; return {k:a[0], txt:'', name:a[1], say:a[2]}; } function offPt(p, brg, m){ const r = brg * Math.PI / 180, cs = Math.cos(p.lat * Math.PI / 180), k = m / 111320, kl = k / cs; return {lat: p.lat + k * Math.cos(r), lon: p.lon + kl * Math.sin(r)}; }   function signPos(d, x){ if (!last) return null; if (!(last.spd > 1.5) || !(d > 0)) return {lat:last.lat, lon:last.lon}; return offPt(offPt(last, heading, Math.min(d, 150)), heading + 90, Math.max(-15, Math.min(15, +x || 0))); } let netLayer = null, signUpLast = {}; function renderNetSigns(){ try { if (!netLayer) netLayer = L.layerGroup().addTo(map); netLayer.clearLayers(); if (cfg.netSigns === false) return; for (const s of netSigns){ const f = netSignInfo(s.loai); if (!f.k) continue; const ic = L.divIcon({className:'netSg', html:`<div style="width:26px;height:26px;opacity:${s.n >= 2 ? 1 : 0.55}">${signSvg(f.k, f.txt)}</div>`, iconSize:[26,26], iconAnchor:[13,13]}); L.marker([s.lat, s.lon], {icon:ic, zIndexOffset:300}).addTo(netLayer).bindPopup(function(){ return netSignPop(s); }); } } catch (e) {} } function netSignPop(s){ const f = netSignInfo(s.loai), el = document.createElement('div'); el.innerHTML = `<b>Biển ${f.name}</b><br>Camera đã thấy ${s.n} lần${s.n >= 2 ? '' : ' (dấu mờ: mới thấy 1 lần)'}<br>`; const b = document.createElement('button'); b.textContent = '🗑 Xoá biển ghi nhầm'; b.style.cssText = 'margin-top:6px;padding:6px 10px;border-radius:8px;border:0;background:#e0262f;color:#fff;font-weight:700'; b.onclick = function(){ b.disabled = true; google.script.run.withSuccessHandler(function(){ netSigns = netSigns.filter(z=>z.id !== s.id); renderNetSigns(); map.closePopup(); toast('Đã xoá biển ' + f.name, 2000); }).withFailureHandler(function(){ b.disabled = false; toast('Chưa xoá được, thử lại sau', 2500); }).delSign(s.id); }; el.appendChild(b); return el; } function netSignGot(t, sp, hd, r){ if (!r || !r.id) return; const f = netSignInfo(t), s = netSigns.find(z=>z.id === String(r.id)); if (s) s.n = r.n; else netSigns.push({id:String(r.id), loai:t, lat:sp.lat, lon:sp.lon, n:r.n || 1, hd:hd}); renderNetSigns(); toast('📍 Đã ghi biển ' + f.name + ' lên bản đồ' + (r.n > 1 ? ' (lần ' + r.n + ')' : ''), 3000); }   function netAhead(p){ const out = []; if (cfg.netSigns === false || !netSigns.length) return out; for (const s of netSigns){ const f = netSignInfo(s.loai); if (!f.k || /^kdc_/.test(s.loai)) continue; if (Math.abs(s.lat - p.lat) > 0.004 || Math.abs(s.lon - p.lon) > 0.004) continue; const d = dist(p, s); if (d > 300 || d < 8) continue; if (s.hd == null || !hdOk) continue; { let df = Math.abs(heading - s.hd) % 360; df = Math.min(df, 360 - df); if (df > 45) continue; } const dr = d > 100 ? Math.round(d * 0.02) * 50 : Math.round(d * 0.1) * 10; out.push({k:f.k, txt:f.txt, label:'Biển ' + f.name + ' (đã ghi)', lat:s.lat, lon:s.lon, d:d, wd:Math.max(220, p.spd * 14), say:'Còn ' + dr + ' mét, ' + f.say}); } return out; } function signUp(t, d, x){ try { if (!last || !window.google || !google.script || !google.script.run) return; const sp = signPos(d, x), hd = hdOk ? Math.round(heading) : null, now = Date.now(), o = signUpLast[t]; if (o && now - o.t < 60000 && dist(o, sp) < 200) return; signUpLast[t] = {t:now, lat:sp.lat, lon:sp.lon}; google.script.run.withSuccessHandler(function(r){ netSignGot(t, sp, hd, r); }).withFailureHandler(function(){}).addSign(t, sp.lat, sp.lon, deviceId, hd); } catch (e) {} } function signUpOld_(t){
     try { if (!last || !window.google || !google.script || !google.script.run) return; google.script.run.withFailureHandler(function(){}).addSign(t, last.lat, last.lon, deviceId, last.spd > 1.5 ? Math.round(heading) : null); } catch (x) {}
   }
   window.addEventListener('message', function(e){ var d = e.data; if (!d || typeof d !== 'object' || !d.gofaOvt || cfg.cam === false) return; if (String(e.origin).indexOf('github.io') < 0) return; signUp(+d.gofaOvt === 1 ? 'cam_vuot' : 'het_cam_vuot', +d.d, +d.x); if (+d.gofaOvt !== 1) ovtNet = null; });
   function kdcCamSet(u){
-    if (cfg.zone !== 'auto' || kdcMan) return;
+    if (cfg.zone !== 'auto' || kdcMan) return; kdcLastU = null;
     kdcCam = {u:u, odo:trip.dist || 0}; kdcNet = null;
     if (kdcCellM !== null) return;
     zoneWhy = 'camera thấy biển'; zoneVotes = 0; zoneT = 0;
@@ -1274,7 +1326,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
     for (const s of speedPoints()){
       if (Math.abs(s.lat-p.lat) > .0006 || Math.abs(s.lon-p.lon) > .0008) continue;
       if (dist(p, s) > 45) continue;
-      if (s.h != null && moving && angDiff(s.h, heading) > 50) continue;
+      if (s.h == null || !hdOk || angDiff(s.h, heading) > 50) continue;
       if (!learned || learned.id !== s.id){
         if (curLimit !== s.v && p.spd > 3) say('Tốc độ tối đa ' + s.v);
         learned = {id:s.id, lat:s.lat, lon:s.lon, v:s.v, name:wayName(best), hw:best ? best.tg.highway : '', odo:trip.dist, miss:0};
@@ -1319,8 +1371,6 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
   
   const SIGN_INFO = {
     no_overtake:{name:'Cấm vượt', say:'Đoạn đường cấm vượt'},
-    bridge:{name:'Cầu phía trước', say:'Phía trước có cầu, cấm quay đầu và dừng đỗ xe trên cầu'},
-    bridge1:{name:'Cầu hẹp phía trước', say:'Phía trước có cầu hẹp, cấm vượt, cấm quay đầu'},
     crossing:{name:'Vạch qua đường', say:''},
     urban_in:{name:'Khu đông dân cư', say:''},
     urban_out:{name:'Hết khu đông dân cư', say:''},
@@ -1353,7 +1403,6 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
     const slash = '<path d="M9 9L31 31" stroke="#e0262f" stroke-width="3.5"/>';
     switch(k){
       case 'urban_in': case 'urban_out': return '<svg viewBox="0 0 40 40"><rect x="1" y="5" width="38" height="30" rx="3" fill="#1d5fbf" stroke="#fff" stroke-width="1.5"/><rect x="5" y="9" width="30" height="22" fill="#fff"/><path d="M8 28v-9l4-3 4 3v9zM17 28V14h7v14zM25 28v-8l5-3v11z" fill="#111"/>' + (k === 'urban_out' ? '<path d="M6 30L34 10" stroke="#e0262f" stroke-width="3.5"/>' : '') + '</svg>';
-      case 'bridge': case 'bridge1': return signSvg(k === 'bridge1' ? 'no_overtake' : 'no_u_turn');
       case 'crossing': return '<svg viewBox="0 0 40 40"><rect x="2" y="2" width="36" height="36" rx="5" fill="#1d5fbf" stroke="#fff" stroke-width="2"/><path d="M20 6L35 34H5z" fill="#fff"/><circle cx="20.5" cy="16" r="2.6" fill="#111"/><path d="M20.5 19v6l-3 5M20.5 25l3 5M17 21.5l7 1.5" stroke="#111" stroke-width="2.2" fill="none" stroke-linecap="round"/></svg>';
       case 'no_overtake': return ring('<rect x="9" y="14" width="9" height="13" rx="2.5" fill="#e0262f"/><rect x="22" y="14" width="9" height="13" rx="2.5" fill="#111"/>');
       case 'no_parking': return '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17.5" fill="#1d5fbf" stroke="#e0262f" stroke-width="4.5"/><path d="M8.5 8.5L31.5 31.5" stroke="#e0262f" stroke-width="4.5"/></svg>';
@@ -1390,31 +1439,6 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
   const signSpoken = {}; let lastWaySig = '';
   
   function wayLen(w){ if (w._len == null){ let s = 0; for (let i=0; i+3<w.g.length; i+=2) s += dist({lat:w.g[i], lon:w.g[i+1]}, {lat:w.g[i+2], lon:w.g[i+3]}); w._len = s; } return w._len; }
-  function bridgesAhead(p){
-    const out = []; if (p.spd < 3) return out;
-    const far = Math.max(200, p.spd*12), ti = Math.floor(p.lat/TS), tj = Math.floor(p.lon/TS), seen = {};
-    for (let a=-1; a<=1; a++) for (let b=-1; b<=1; b++){
-      const t = roadTiles[(ti+a)+'_'+(tj+b)]; if (!t) continue;
-      for (const w of t.ways){
-        const tg = w.tg, g = w.g, n = g.length;
-        if (!tg.bridge || tg.bridge === 'no' || w === curWayObj || n < 4 || wayLen(w) < 30) continue;
-        let bd = 1e9, bp = null;
-        for (let i=0; i<n; i+=2){
-          if (Math.abs(g[i]-p.lat) > far/100000 || Math.abs(g[i+1]-p.lon) > far/100000) continue;
-          const q = {lat:g[i], lon:g[i+1]}, d = dist(p, q); if (d < bd){ bd = d; bp = q; }
-        }
-        if (!bp || bd > far || bd < 15 || angDiff(bearing(p, bp), heading) > 30) continue;
-        const al = angDiff(bearing({lat:g[0], lon:g[1]}, {lat:g[n-2], lon:g[n-1]}), heading);
-        if (al > 35 && al < 145) continue;            
-        if (tg.oneway === 'yes' && al >= 145) continue; 
-        const key = g[0] + ',' + g[1]; if (seen[key]) continue; seen[key] = 1;
-        const narrow = +tg.lanes === 1;
-        out.push({k: narrow ? 'bridge1' : 'bridge', lat:g[0], lon:g[1], d:bd, label:(tg.name ? (/^cầu/i.test(tg.name) ? tg.name : 'Cầu ' + tg.name) : (narrow ? 'Cầu hẹp' : 'Cầu')) + ': cấm quay đầu'});
-      }
-    }
-    return out;
-  }
-  
   function numTag(v){ const m = String(v == null ? '' : v).replace(',', '.').match(/\d+(\.\d+)?/); return m ? parseFloat(m[0]) : NaN; }
   const sayNum = x => String(x).replace('.', ' phẩy ');
   function wayRestrict(tg){
@@ -1465,11 +1489,6 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
       const pk = parkingRule(curWay); if (pk) items.push({k:pk});
       const rs = wayRestrict(curWay); if (rs) items.unshift(Object.assign({cur:1}, rs));
       
-      if (curWay.bridge && curWay.bridge !== 'no'){
-        if (+curWay.lanes === 1 && !items.some(i=>i.k==='no_overtake')) items.push({k:'no_overtake', label:'Cầu hẹp: cấm vượt'});
-        items.push({k:'no_u_turn', label:'Trên cầu: cấm quay đầu'});
-        if (!items.some(i=>i.k==='no_stopping')) items.push({k:'no_stopping', label:'Trên cầu: cấm dừng đỗ'});
-      }
     }
     if (ovtNet && !items.some(i=>i.k==='no_overtake')) items.push({k:'no_overtake', label:'Cấm vượt (biển đã ghi)'}); const sig = (roadName||'') + '|' + items.map(i=>i.k).join(',');
     if (sig !== lastWaySig){
@@ -1495,7 +1514,6 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
         ahead.push(Object.assign({d}, s));
       }
     }
-    bridgesAhead(p).forEach(b=>ahead.push(b));
     restrictAhead(p).forEach(b=>ahead.push(b)); netAhead(p).forEach(b=>ahead.push(b));
     ahead.sort((x,y)=>x.d-y.d);
     const shown = [], seenK = {};
@@ -1543,11 +1561,11 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
     if (last){
       const d = dist(last, p), dt = (now - last.t)/1000;
       if (spd === null && dt > 0) spd = d/dt;
-      if (d > 3 && c.accuracy < 50 && (c.speed == null || isNaN(c.speed) || c.speed > 1)){ heading = (c.heading!=null && !isNaN(c.heading) && spd>1.5) ? c.heading : bearing(last, p); }
+      if (d > 3 && c.accuracy < 50 && (c.speed == null || isNaN(c.speed) || c.speed > 1)){ heading = (c.heading!=null && !isNaN(c.heading) && spd>1.5) ? c.heading : bearing(last, p); hdOk = true; }
       if (spd > 1 && d < 500 && c.accuracy < 50){ trip.dist += d; trip.time += dt; evoAdd(d); }
     }
     spd = Math.max(0, spd||0);
-    p.spd = spd; last = p; try { batTick(p); } catch (e) {}
+    p.spd = spd; last = p; try { batTick(p); } catch (e) {} try { uturnCheck(p); } catch (e) {}
     const kmh = Math.round(spd*3.6);
     trip.max = Math.max(trip.max, kmh);
 
@@ -1673,7 +1691,6 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
   }
   function stopReasons(p){
     const why = [];
-    if (curWay && curWay.bridge && curWay.bridge !== 'no') why.push(['Xe đang dừng trên cầu. Trên cầu cấm dừng, đỗ xe', 'trên cầu']);
     if (ptNear(p, 'railway', 30)) why.push(['Xe đang dừng sát đường sắt, cấm dừng đỗ', 'sát đường sắt']);
     if (ptNear(p, 'crossing', 8)) why.push(['Xe đang đứng ở vạch qua đường, cấm dừng đỗ', 'ở vạch qua đường']);
     if (nearJunction(p, 12) != null) why.push(['Xe đang ở sát giao lộ. Cấm dừng đỗ trong phạm vi 5 mét tính từ mép đường giao nhau', 'sát giao lộ']);
@@ -1855,7 +1872,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
   function server(fn, ...args){
     return new Promise((ok, fail)=>{
       if (!hasServer) return fail(new Error('no server'));
-      google.script.run.withSuccessHandler(ok).withFailureHandler(fail)[fn](...args);
+      google.script.run.withSuccessHandler(ok).withFailureHandler(function(e){ try{ window.htErr && htErr('server', fn, e); }catch(x){} fail(e); })[fn](...args);
     });
   }
   function setSrv(msg){ $('srvState').textContent = msg; }
@@ -2736,7 +2753,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
   $('tol').onchange = e=>{ cfg.tol = Math.max(0, +e.target.value||0); saveCfg(); };
   $('vehicle').onchange = e=>{ cfg.vehicle = e.target.value; saveCfg(); lastQuery = null; };
   $('zone').onchange = e=>{ cfg.zone = e.target.value; saveCfg(); lastQuery = null; kdcMan = null; if (last) matchRoad(last); };
-  $('kdc').onclick = kdcToggle;
+  $('kdc').onclick = kdcToggle; $('spdKdc').onclick = ()=>{ $('sheetSpeed').classList.remove('show'); kdcToggle(); };
   
   $('spdBtns').innerHTML = [30,40,50,60,70,80,90,100,120].map(v=>`<button class="btn" data-spd="${v}">${v}</button>`).join('');
   $('limit').onclick = ()=>{ $('spdDel').style.display = limitMine ? '' : 'none'; openSheet('sheetSpeed'); };
@@ -2764,7 +2781,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
     scoreSrc(v);
     learned = {id:'new'+Date.now(), lat, lon, v, name:wayName(curWayObj), hw:curWayObj ? curWayObj.tg.highway : '', odo:trip.dist, miss:0};
     curLimit = v; limitEstimated = false; limitMine = true; renderLimit();
-    report('speed', lat, lon, 'v=' + v + (last.spd > 1.5 ? ';h=' + Math.round(heading) : ''));
+    report('speed', lat, lon, 'v=' + v + (hdOk ? ';h=' + Math.round(heading) : ''));
     say('Đã ghi tốc độ tối đa ' + v);
   };
   $('spdClear').onclick = ()=>{ $('sheetSpeed').classList.remove('show'); learned = null; limitMine = false; if (last) matchRoad(last); toast('Dùng lại tốc độ theo bản đồ', 1500); };
@@ -2841,7 +2858,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
   $('tiltOn').onchange = e=>{ cfg.tilt = e.target.checked; saveCfg(); if (last && follow) followCar(last); M3.fail = 0; m3Sync(); };
    
   var CS = null, limitCam = false;
-  function camRemember(v, dd, xx){ try{ if (!last) return; var P = signPos(dd, xx) || last; var L = store.get('camSigns', []), now = Date.now(), hit = null; for (var i = 0; i < L.length; i++){ if (L[i].v === v && dist(L[i], P) < 150 && now - L[i].t > 600000 && !L[i].sent){ hit = L[i]; break; } } if (hit){ hit.sent = 1; report('speed', +P.lat.toFixed(6), +P.lon.toFixed(6), 'v=' + v + (last.spd > 1.5 ? ';h=' + Math.round(heading) : '') + ';cam=1'); } else if (!L.some(function(x){ return x.v === v && dist(x, P) < 150 && now - x.t < 600000; })) L.push({v: v, lat: P.lat, lon: P.lon, t: now}); if (L.length > 300) L = L.slice(-300); store.set('camSigns', L); }catch(e){} }
+  function camRemember(v, dd, xx){ try{ if (!last) return; var P = signPos(dd, xx) || last; var L = store.get('camSigns', []), now = Date.now(), hit = null; for (var i = 0; i < L.length; i++){ if (L[i].v === v && dist(L[i], P) < 150 && now - L[i].t > 600000 && !L[i].sent){ hit = L[i]; break; } } if (hit){ hit.sent = 1; report('speed', +P.lat.toFixed(6), +P.lon.toFixed(6), 'v=' + v + (hdOk ? ';h=' + Math.round(heading) : '') + ';cam=1'); } else if (!L.some(function(x){ return x.v === v && dist(x, P) < 150 && now - x.t < 600000; })) L.push({v: v, lat: P.lat, lon: P.lon, t: now}); if (L.length > 300) L = L.slice(-300); store.set('camSigns', L); }catch(e){} }
   function camApply(){ if (CS && !limitMine && trip.dist - CS.odo < 3000 && Date.now() - CS.t < 1200000){ curLimit = CS.v; limitEstimated = false; limitTT = false; limitHere = false; limitCam = true; } else limitCam = false; }
   window.addEventListener('message', function(e){ var d = e.data; if (!d || typeof d !== 'object' || !d.gofaSign || cfg.cam === false) return; if (String(e.origin).indexOf('github.io') < 0) return; var v = +d.gofaSign; if (!(v >= 5 && v <= 130)) return; CS = {v: v, t: Date.now(), odo: trip.dist || 0}; camRemember(v, +d.d, +d.x); signUp('toc_do_' + v, +d.d, +d.x); if (!limitMine){ curLimit = v; limitEstimated = false; limitTT = false; limitHere = false; limitCam = true; renderLimit(); } });
   window.addEventListener('message', function(e){ var d = e.data; if (!d || typeof d !== 'object' || !d.gofaZone || cfg.cam === false) return; if (String(e.origin).indexOf('github.io') < 0) return; signUp(+d.gofaZone === 1 ? 'kdc_vao' : 'kdc_ra', +d.d, +d.x); kdcCamSet(+d.gofaZone === 1); });
@@ -3247,7 +3264,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
     return new Promise((res, rej)=>{
       if (!(window.google && google.script && google.script.run)) return rej(new Error('no gs'));
       const t = setTimeout(()=>rej(new Error('timeout')), ms || 15000);
-      google.script.run.withSuccessHandler(v=>{ clearTimeout(t); res(v); }).withFailureHandler(e=>{ clearTimeout(t); rej(e); })[fn](...args);
+      google.script.run.withSuccessHandler(v=>{ clearTimeout(t); res(v); }).withFailureHandler(e=>{ clearTimeout(t); try{ window.htErr && htErr('server', fn, e); }catch(x){} rej(e); })[fn](...args);
     });
   }
   
