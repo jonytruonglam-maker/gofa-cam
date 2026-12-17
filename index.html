@@ -162,6 +162,135 @@ body.dim #flash{z-index:32}
 </div></div>
 
 <script>
+/* Nhật ký lỗi camera: tự gửi lỗi, biển tốc độ đọc lạ và tổng kết biển về sheet "Hoa Tiêu – Nhật ký lỗi" (qua Apps Script logErr). Nhẹ: gom 60 giây/lần, tối đa 60 dòng/ngày. */
+(function () {
+  var API = 'https://script.google.com/macros/s/AKfycbxgFbJxsS8P_bsCZsQFeVnYHGMqX0-flXtrvYXIpsY1McyRupPt9_cLAz0EvbHPaYwrcw/exec';
+  var VER = 'cam ' + (document.lastModified || ''), MAXDAY = 60;
+  var Q = [], SEEN = {}, busy = false, tm = 0, CNT = {}, cntN = 0, P = null, SP = null;
+  var OKSPD = { 5: 1, 10: 1, 15: 1, 20: 1, 25: 1, 30: 1, 35: 1, 40: 1, 50: 1, 60: 1, 70: 1, 80: 1, 90: 1, 100: 1, 110: 1, 120: 1 };
+  function lsGet(k, d) { try { var v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  function save() { lsSet('ht_camerrq', Q.slice(-30)); }
+  function dev() { var ua = navigator.userAgent || '', i = ua.indexOf('('), j = ua.indexOf(')', i + 1); return i >= 0 && j > i ? ua.slice(i + 1, j).slice(0, 90) : ''; }
+  var NET = /failed to fetch|networkerror|load failed|network|timeout|timed out|mất mạng|abort/i;
+  function later(ms) { if (!tm) tm = setTimeout(function () { tm = 0; flush(); }, ms); }
+  function add(type, msg, detail, once) {
+    try {
+      msg = String(msg == null ? '' : (msg.message || msg)).slice(0, 400);
+      if (!msg || msg === 'Script error.') return;
+      if (type === 'promise' && NET.test(msg)) return;
+      var key = type + '|' + msg.slice(0, 160), s = SEEN[key];
+      if (s && !once) { s.n++; return; }
+      var day = lsGet('ht_camerrday', { d: '', n: 0 }), today = new Date().toDateString();
+      if (!day || day.d !== today) day = { d: today, n: 0 };
+      if (day.n >= MAXDAY) return;
+      day.n++; lsSet('ht_camerrday', day);
+      s = { src: 'camera', ver: VER, type: type, msg: msg, detail: String(detail || '').slice(0, 1500), n: 1, at: Date.now(),
+        lat: P ? +(+P.lat).toFixed(5) : '', lon: P ? +(+P.lon).toFixed(5) : '', spd: SP != null ? Math.round(SP * 3.6) : '', dev: dev() };
+      SEEN[key] = s; Q.push(s); save(); later(60000);
+    } catch (e) {}
+  }
+  function flush(keep) {
+    if (busy || !Q.length) return;
+    busy = true;
+    var rows = Q.slice(0, 20);
+    try {
+      fetch(API, { method: 'POST', body: JSON.stringify({ fn: 'logErr', args: [rows] }), keepalive: !!keep })
+        .then(function (r) { return r.json(); })
+        .then(function (j) { busy = false; if (j && j.ok) { Q = Q.slice(rows.length); save(); if (Q.length) later(5000); } })
+        .catch(function () { busy = false; });
+    } catch (e) { busy = false; }
+  }
+  function summary(keep) {
+    if (!cntN) return;
+    var a = [], k; for (k in CNT) a.push([k, CNT[k]]);
+    a.sort(function (x, y) { return y[1] - x[1]; });
+    var t = new Date(), hm = ('0' + t.getHours()).slice(-2) + ':' + ('0' + t.getMinutes()).slice(-2);
+    add('bien', 'Tổng kết biển đến ' + hm, a.map(function (x) { return x[0] + '×' + x[1]; }).join(', '), true);
+    CNT = {}; cntN = 0;
+    if (keep) flush(true);
+  }
+  window.htCamSign = function (kind, pos, spd) {
+    try {
+      if (pos && pos.lat) P = pos; if (spd != null) SP = spd;
+      kind = String(kind); CNT[kind] = (CNT[kind] || 0) + 1; cntN++;
+      if (kind.slice(0, 6) === 'tocdo-' && !OKSPD[+kind.slice(6)]) add('bien-la', 'Đọc biển tốc độ lạ: ' + kind.slice(6), '');
+    } catch (e) {}
+  };
+  window.htCamErr = function (type, e) { add(type || 'khac', e, e && e.stack); };
+  /* Ảnh biển bị loại hoặc đọc nghi sai: gửi ảnh nhỏ lên thư mục Drive "Hoa Tiêu – Ảnh lỗi camera" (logPic), chạy nền, tối đa 40 ảnh/ngày. */
+  var PQ = [], PLAST = {}, pbusy = false, PMAX = 40;
+  function picKind(kind) {
+    if (kind.slice(0, 3) === 'do-') return 'do';
+    if (kind === 'kdc-loai' || kind === 'gachcheo' || kind === 'vongdo') return kind;
+    if (kind.slice(0, 6) === 'tocdo-' && !OKSPD[+kind.slice(6)]) return 'tocdo-la';
+    return '';
+  }
+  function picSend() {
+    if (pbusy || !PQ.length) return;
+    if (navigator.onLine === false) { setTimeout(picSend, 60000); return; }
+    pbusy = true;
+    var it = PQ[0];
+    function done(ok) { pbusy = false; if (ok || ++it.tries >= 2) PQ.shift(); if (PQ.length) setTimeout(picSend, ok ? 8000 : 60000); }
+    try {
+      fetch(API, { method: 'POST', body: JSON.stringify({ fn: 'logPic', args: [it.o] }) })
+        .then(function (r) { return r.json(); })
+        .then(function (j) { done(!!(j && j.ok)); })
+        .catch(function () { done(false); });
+    } catch (e) { done(false); }
+  }
+  window.htCamPic = function (kind, box, src, spd, pos) {
+    try {
+      kind = String(kind || '');
+      var cat = picKind(kind), now = Date.now();
+      if (!cat || !src) return;
+      if (now - (PLAST[cat] || 0) < (cat === 'do' ? 300000 : 120000)) return;
+      var day = lsGet('ht_campicday', { d: '', n: 0 }), today = new Date().toDateString();
+      if (!day || day.d !== today) day = { d: today, n: 0 };
+      if (day.n >= PMAX || PQ.length >= 4) return;
+      var W = src.videoWidth || src.naturalWidth || src.width || 0, H = src.videoHeight || src.naturalHeight || src.height || 0;
+      if (!W || !H) return;
+      PLAST[cat] = now; day.n++; lsSet('ht_campicday', day);
+      if (pos && pos.lat) P = pos; if (spd != null) SP = spd;
+      var cw = 480, ch = Math.round(cw * H / W), cv = document.createElement('canvas');
+      cv.width = cw; cv.height = ch;
+      var x = cv.getContext('2d'); x.drawImage(src, 0, 0, cw, ch);
+      if (box && box.w > 0) {
+        var rw = Math.min(W, Math.max(box.w * W * 2.4, 64)), rh = Math.min(H, rw * 0.75);
+        var sx = Math.max(0, Math.min(W - rw, (box.x + box.w / 2) * W - rw / 2)), sy = Math.max(0, Math.min(H - rh, (box.y + box.h / 2) * H - rh / 2));
+        x.drawImage(src, sx, sy, rw, rh, cw - 204, 4, 200, 150);
+        x.strokeStyle = '#fff'; x.lineWidth = 2; x.strokeRect(cw - 204, 4, 200, 150);
+        x.strokeStyle = '#ffeb3b'; x.strokeRect(box.x * cw - 3, box.y * ch - 3, box.w * cw + 6, box.h * ch + 6);
+      }
+      var o = { kind: kind, ver: VER, msg: kind + (box ? ' khung ' + [box.x, box.y, box.w, box.h].map(function (v) { return (+v).toFixed(3); }).join(',') : ''),
+        lat: P ? +(+P.lat).toFixed(5) : '', lon: P ? +(+P.lon).toFixed(5) : '', spd: SP != null ? Math.round(SP * 3.6) : '', dev: dev(), at: now };
+      cv.toBlob(function (b) {
+        if (!b) return;
+        var fr = new FileReader();
+        fr.onload = function () {
+          var u = String(fr.result || ''), i = u.indexOf(',');
+          if (i < 0) return;
+          o.b64 = u.slice(i + 1); PQ.push({ o: o, tries: 0 }); setTimeout(picSend, 3000);
+        };
+        fr.readAsDataURL(b);
+      }, 'image/jpeg', 0.6);
+    } catch (e) {}
+  };
+  try { var old = lsGet('ht_camerrq', []); if (old && old.length) { Q = old.slice(-30); later(20000); } } catch (e) {}
+  window.addEventListener('error', function (e) {
+    if (!e) return;
+    var f = e.filename ? String(e.filename).split('/').pop().slice(0, 60) : '';
+    add('js', e.message, f + ':' + e.lineno + ':' + e.colno + (e.error && e.error.stack ? ' | ' + e.error.stack : ''));
+  });
+  window.addEventListener('unhandledrejection', function (e) { var r = e && e.reason; add('promise', r, r && r.stack); });
+  setInterval(function () { summary(false); }, 900000);
+  setInterval(flush, 180000);
+  window.addEventListener('pagehide', function () { summary(false); flush(true); });
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') { summary(false); flush(true); } });
+  if (/[?&]errtest=1/.test(location.search)) setTimeout(function () { add('thu', 'Dòng thử: camera gửi lỗi được', ''); flush(); }, 4000);
+})();
+</script>
+<script>
 (function () {
   'use strict';
   // Bản đồ GOFA chạy trên GitHub (app.html, tự đồng bộ từ Apps Script) cho mở nhanh; ?old=1 để dùng lại bản Apps Script
@@ -1094,6 +1223,8 @@ body.dim #flash{z-index:32}
     } catch (e) {}
   }
   function snap(kind, box) {
+    if (window.htCamSign) { try { window.htCamSign(kind, S.lastPos, speed()); } catch (e) {} }
+    if (window.htCamPic) { try { window.htCamPic(kind, box, frz(), speed(), S.lastPos); } catch (e) {} }
     if (!cfg.snap || !S.el) return;
     var now = Date.now(), sk = kind.slice(0, 3) === 'do-' ? 'do' : kind, gap = sk === 'do' ? 30000 : kind === 'vongdo' || kind === 'gachcheo' || kind === 'kdc-loai' ? 60000 : 2500;
     if (now - (snapLast[sk] || 0) < gap) return;
