@@ -119,6 +119,7 @@ body.dim #flash{z-index:32}
   <h4>Xe phía trước</h4>
   <div class="row"><div>Cảnh báo khoảng cách / sắp đụng<small>Kêu gấp khi xe trước tới gần nhanh</small></div><input type="checkbox" class="sw" data-k="fcw"></div>
   <div class="row"><div>Dưới 60 km/h: nhắc khi cách xe trước dưới<small>Từ 60 km/h app dùng mốc Thông tư 38/2024: 35 m (60 km/h), 55 m (đến 80), 70 m (đến 100), 100 m (đến 120)</small></div><select data-k="hw"><option value="0.7">0,7 giây</option><option value="1">1 giây</option><option value="1.5">1,5 giây</option><option value="2">2 giây</option></select></div>
+  <div class="row"><div>Chỉ tính xe cùng chiều<small>Xe chạy ngược chiều (tiến lại nhanh hơn tốc độ xe mình) không tính là xe phía trước: không đo khoảng cách, không cảnh báo. Lưu ý: xe ngược chiều lấn sang làn mình cũng không báo</small></div><input type="checkbox" class="sw" data-k="opp"></div>
   <div class="row"><div>Báo "Xe phía trước đã chạy"<small>Khi anh đang dừng đèn đỏ / kẹt xe</small></div><input type="checkbox" class="sw" data-k="go"></div>
   <h4>Làn đường</h4>
   <div class="row"><div>Cảnh báo lệch làn<small>Cần đường có vạch kẻ rõ</small></div><input type="checkbox" class="sw" data-k="ldw"></div>
@@ -171,7 +172,7 @@ body.dim #flash{z-index:32}
   function $(id) { return document.getElementById(id); }
 
   // ---------- Cài đặt ----------
-  var DEF = { heat: 1, up: 1, upWifi: 1, fcw: 1, hw: 1, go: 1, ldw: 1, ldwMin: 50, voice: 1, beep: 1, draw: 1, fNorm: 0.69, cx: 0.5, hor2: 0, hood: 0, big: 0, sign: 1, kdc: 1, ovt: 1, turn: 1, snap: 1, blur: 1, tl: 1, ped: 1, acal: 1, eco: 1, crop: 1, size: 0, cool: 1, dim: 0, dash: 0, dashG: 1, dashCap: 1024, dashUp: 1 };
+  var DEF = { heat: 1, up: 1, upWifi: 1, fcw: 1, hw: 1, go: 1, ldw: 1, ldwMin: 50, voice: 1, beep: 1, draw: 1, fNorm: 0.69, cx: 0.5, hor2: 0, hood: 0, big: 0, sign: 1, kdc: 1, ovt: 1, turn: 1, snap: 1, blur: 1, opp: 1, tl: 1, ped: 1, acal: 1, eco: 1, crop: 1, size: 0, cool: 1, dim: 0, dash: 0, dashG: 1, dashCap: 1024, dashUp: 1 };
   function HOR() { return cfg.hor2 || S.ah || (vh() > vw() ? 0.36 : 0.45); }
   function HOOD() { var h = cfg.hood || (vh() > vw() ? 0.52 : 0.88); return Math.max(h, HOR() + 0.1); }
   var cfg = Object.assign({}, DEF);
@@ -373,7 +374,7 @@ body.dim #flash{z-index:32}
     gpsStart();
     wakeOn();
     loadModel();
-    S.hist = []; S.lead = null; S.lanes = { L: null, R: null }; S.lsm = null; S.lcf = null; S.ptrk = []; S.qBad = 0; S.blurOn = false;
+    S.hist = []; S.lead = null; S.lanes = { L: null, R: null }; S.lsm = null; S.lcf = null; S.ptrk = []; S.vtrk = []; S.qBad = 0; S.blurOn = false;
     S.sv = []; S.ovV = []; S.ovE = []; S.kzV = []; S.tnV = []; S.kzN = 0; S.sDbg = { ring: 0, ok: 0, notSpeed: 0 }; S.cal = []; S.calStop = 0; S.stillT = 0; S.tlRed = 0; S.tlG = 0; S.tls = []; detLoop(); laneLoop(); drawLoop(); signLoop(); dimApply(); dashStart();
     if (!localStorage.getItem('gofacam_hint')) {
       toast('Gắn điện thoại lên kính lái, camera sau nhìn thẳng ra đường', 5000);
@@ -566,6 +567,43 @@ body.dim #flash{z-index:32}
     for (j = 0; j < T.length; j++) if (now - T[j].t < 1500) nt.push(T[j]);
     S.ptrk = nt;
   }
+  // xe ngược chiều: theo dõi từng xe qua các khung, đo tốc độ tiến lại gần. Xe cùng chiều phía trước không thể lại gần nhanh hơn tốc độ xe mình,
+  // nên xe tiến lại nhanh hơn hẳn (hơn tốc độ mình + 4,5 m/s hoặc +30%, trừ sai số đo) là xe ngược chiều → o.opp = 1, giữ dấu 5 giây.
+  // Xe mới thấy (dưới 0,45 giây, xa hơn 12 m) chưa tính là xe phía trước để kịp phân biệt.
+  function slopeSE(h) {
+    var n = h.length, st = 0, sd = 0, stt = 0, std = 0, t0 = h[0].t, i;
+    for (i = 0; i < n; i++) { var t = (h[i].t - t0) * 0.001; st += t; sd += h[i].d; stt += t * t; std += t * h[i].d; }
+    var den = n * stt - st * st;
+    if (n < 4 || den <= 0) return null;
+    var b = (n * std - st * sd) / den, a = (sd - b * st) / n, rs = 0;
+    for (i = 0; i < n; i++) { var e = h[i].d - a - b * (h[i].t - t0) * 0.001; rs += e * e; }
+    return { s: -b, se: Math.sqrt(rs / (n - 2) * n / den) };
+  }
+  function dirFix(out, now) {
+    var T = S.vtrk || [], nt = [], v = speed(), on = cfg.opp !== 0, i, j;
+    for (i = 0; i < out.length; i++) {
+      var o = out[i];
+      if (o.cls === 'person') continue;
+      var tr = null, bi = 0.12;
+      for (j = 0; j < T.length; j++) { var u = iou(T[j], o); if (u > bi) { bi = u; tr = T[j]; } }
+      if (!tr) {
+        var bd = 9;
+        for (j = 0; j < T.length; j++) { var q = T[j], dd = Math.abs(q.x + q.w * 0.5 - o.bx) + Math.abs(q.y + q.h - o.by); if (now - q.t < 600 && dd < Math.max(q.w, o.w) * 0.6 && dd < bd) { bd = dd; tr = q; } }
+      }
+      if (!tr) tr = { hs: [], op: 0, opp: 0, t0: now }; else T.splice(T.indexOf(tr), 1);
+      tr.x = o.x; tr.y = o.y; tr.w = o.w; tr.h = o.h; tr.t = now;
+      tr.hs.push({ t: now, d: o.d }); while (tr.hs.length && now - tr.hs[0].t > 2000) tr.hs.shift();
+      var r = slopeSE(tr.hs), lim = v != null ? v + Math.max(4.5, v * 0.3) : 15;
+      if (r && r.s - 1.5 * r.se > lim) tr.op++; else if (!r || r.s < lim * 0.7) tr.op = Math.max(0, tr.op - 1);
+      if (tr.op >= 2) tr.opp = now;
+      else if (tr.opp && r && now - tr.hs[0].t > 900 && r.s + 1.5 * r.se < lim) tr.opp = 0;
+      o.tk = tr; o.opp = on && tr.opp && now - tr.opp < 5000 ? 1 : 0;
+      o.young = on && now - tr.t0 < 450 && o.d > 12;
+      nt.push(tr);
+    }
+    for (j = 0; j < T.length; j++) if (now - T[j].t < 1500) nt.push(T[j]);
+    S.vtrk = nt;
+  }
   function onDets(r, now) {
     var isImg = S.el.tagName === 'IMG';
     var W = isImg ? S.el.width : vw(), H = isImg ? S.el.height : vh(), LS = Math.max(W, H);
@@ -602,13 +640,15 @@ body.dim #flash{z-index:32}
       oo.inC = !S.blurOn && rok && inCorridor(oo, now, false);
       oo.inC2 = !S.blurOn && rok && (oo.inC || inCorridor(oo, now, true));
     }
+    dirFix(out, now);
     S.dets = out; S.tls = tl;
+    if (S.lead && S.lead.tk && S.lead.tk.opp && cfg.opp !== 0) { S.lead = null; S.hist = []; S.closing = 0; }
     var lead = null, pl = S.lead;
     for (i = 0; i < out.length; i++) {
       var c = out[i];
       // xe đang theo dõi thì nới một chút cho khỏi chớp; xe mới phải nằm rõ trong làn
       var keep = c.inC2 && pl && now - S.leadT < 700 && iou(pl, c) > 0.3;
-      if (!(c.inC || keep) || c.cls === 'person' && c.d > 25) continue;
+      if (!(c.inC && !c.young || keep) || c.opp || c.cls === 'person' && c.d > 25) continue;
       if (!lead || c.by > lead.by) lead = c;
     }
     var prev = S.lead;
@@ -906,7 +946,7 @@ body.dim #flash{z-index:32}
       x.font = '700 ' + Math.round(lw * 9) + 'px system-ui,Arial';
       for (var i = 0; i < S.dets.length; i++) {
         var d = S.dets[i], isL = S.lead && d === S.lead;
-        var col = !isL ? 'rgba(255,255,255,.3)' : S.lvl === 3 ? '#ff3b4a' : S.lvl === 2 ? '#ffb347' : '#2ee6aa';
+        var col = !isL ? (d.opp ? 'rgba(255,255,255,.1)' : 'rgba(255,255,255,.3)') : S.lvl === 3 ? '#ff3b4a' : S.lvl === 2 ? '#ffb347' : '#2ee6aa';
         x.strokeStyle = col; x.lineWidth = isL ? lw * 2 : lw;
         x.strokeRect(d.x * W, d.y * H, d.w * W, d.h * H);
         if (isL) {
@@ -1879,7 +1919,7 @@ body.dim #flash{z-index:32}
     if (cfg.ped && v != null && v > 2 && v < 11.2) {
       for (var i = 0; i < S.dets.length; i++) {
         var o = S.dets[i];
-        if ((o.cls === 'bicycle' || o.cls === 'person' && o.h * vh() > o.w * vw() * 1.9) && o.inC && o.d < 18) { S.pedN = (S.pedN || 0) + 1; if (S.pedN < 3) break; alarm('ped', o.cls === 'person' ? 'Coi chừng người đi bộ' : 'Coi chừng xe đạp', 8000, 'warn'); break; }
+        if ((o.cls === 'bicycle' || o.cls === 'person' && o.h * vh() > o.w * vw() * 1.9) && o.inC && !o.opp && o.d < 18) { S.pedN = (S.pedN || 0) + 1; if (S.pedN < 3) break; alarm('ped', o.cls === 'person' ? 'Coi chừng người đi bộ' : 'Coi chừng xe đạp', 8000, 'warn'); break; }
         if (i === S.dets.length - 1) S.pedN = 0;
       }
       if (!S.dets.length) S.pedN = 0;
