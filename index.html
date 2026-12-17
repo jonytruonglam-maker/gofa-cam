@@ -1094,13 +1094,13 @@ body.dim #flash{z-index:32}
   }
   function snap(kind, box) {
     if (!cfg.snap || !S.el) return;
-    var now = Date.now(), gap = kind === 'vongdo' || kind === 'gachcheo' || kind === 'kdc-loai' ? 60000 : 2500;
-    if (now - (snapLast[kind] || 0) < gap) return;
-    snapLast[kind] = now;
+    var now = Date.now(), sk = kind.slice(0, 3) === 'do-' ? 'do' : kind, gap = sk === 'do' ? 30000 : kind === 'vongdo' || kind === 'gachcheo' || kind === 'kdc-loai' ? 60000 : 2500;
+    if (now - (snapLast[sk] || 0) < gap) return;
+    snapLast[sk] = now;
     try {
       var W = vw(), H = vh(); if (!W || !H) return;
       var cw = 640, ch = Math.round(cw * H / W); snapCv.width = cw; snapCv.height = ch;
-      var x = snapCv.getContext('2d'); x.drawImage(S.el, 0, 0, cw, ch);
+      var x = snapCv.getContext('2d'); x.drawImage(frz(), 0, 0, cw, ch);
       if (box) { x.strokeStyle = '#ffeb3b'; x.lineWidth = 2; x.strokeRect(box.x * cw - 3, box.y * ch - 3, box.w * cw + 6, box.h * ch + 6); }
       var sp = speed(), lp = S.lastPos || {};
       x.fillStyle = 'rgba(0,0,0,.6)'; x.fillRect(0, ch - 18, cw, 18); x.fillStyle = '#fff'; x.font = '12px sans-serif';
@@ -1116,12 +1116,13 @@ body.dim #flash{z-index:32}
     } catch (e) {}
   }
   async function snapSheet(list, base) {
-    var cv = document.createElement('canvas'), tw = 480, th = 270, cols = 3, rows = Math.ceil(list.length / cols);
+    var pt = vh() > vw(), cv = document.createElement('canvas'), tw = pt ? 270 : 480, th = pt ? 480 : 270, cols = pt ? 4 : 3, rows = Math.ceil(list.length / cols);
     cv.width = tw * cols; cv.height = th * rows; var x = cv.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, cv.width, cv.height);
     for (var i = 0; i < list.length; i++) {
       var px = (i % cols) * tw, py = Math.floor(i / cols) * th;
       try {
-        var bm = await createImageBitmap(list[i].blob), bx = list[i].box; x.drawImage(bm, px, py, tw, th);
+        var bm = await createImageBitmap(list[i].blob), bx = list[i].box, sc2 = Math.min(tw / bm.width, th / bm.height), dw = bm.width * sc2, dh = bm.height * sc2;
+        x.drawImage(bm, px + (tw - dw) / 2, py + (th - dh) / 2, dw, dh);
         if (bx && bx.w > 0) {
           var bw = bm.width, bh = bm.height, rw = Math.min(bw, Math.max(bx.w * bw * 2.4, 64)), rh = Math.min(bh, rw * 0.75);
           var sx0 = Math.max(0, Math.min(bw - rw, (bx.x + bx.w / 2) * bw - rw / 2)), sy0 = Math.max(0, Math.min(bh - rh, (bx.y + bx.h / 2) * bh - rh / 2));
@@ -1129,7 +1130,7 @@ body.dim #flash{z-index:32}
           x.drawImage(bm, sx0, sy0, rw, rh, px + 4, py + th - 132, 160, 120);
         }
       } catch (e) {}
-      x.fillStyle = 'rgba(0,0,0,.7)'; x.fillRect(px, py, 230, 26); x.fillStyle = '#ffeb3b'; x.font = 'bold 17px sans-serif';
+      x.fillStyle = 'rgba(0,0,0,.7)'; x.fillRect(px, py, Math.min(230, tw), 26); x.fillStyle = '#ffeb3b'; x.font = 'bold 17px sans-serif';
       x.fillText('#' + (base + i + 1) + ' ' + list[i].kind, px + 6, py + 19);
       x.strokeStyle = '#000'; x.strokeRect(px, py, tw, th);
     }
@@ -1182,6 +1183,9 @@ body.dim #flash{z-index:32}
   var NOTSPEED = ['2T', '3T', '5T', '7T', '8T', '10T', '13T', '15T', '18T', '20T', '25T', '30T', '2,5T', '3,5m', '4,2m', '4,5m', '2t', '3t', '5t', '7t', '10t', '13t', '15t', '20t', '30t', '2,5t', '10 T', '15 T', '20 T'];
   var SW = 320, sc = document.createElement('canvas'), sx = sc.getContext('2d', { willReadFrequently: true });
   var dc = document.createElement('canvas'), dx = dc.getContext('2d', { willReadFrequently: true });
+  // khung gốc chụp 1 lần mỗi lượt: mọi bước đọc biển dùng đúng khung này (video chạy tiếp trong lúc tính → cắt lệch chỗ biển)
+  var fz = document.createElement('canvas'), fzx = fz.getContext('2d', { willReadFrequently: true });
+  function frz() { return S.fz && Date.now() - S.fzT < 600 ? S.fz : S.el; }
   var TPL = null, TW = 36, TH = 24;
   function lum(d, i) { return 0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2]; }
   function isDark(d, i, thr) { return lum(d, i) < thr && !(d[i] > d[i + 1] + 40); }
@@ -1203,6 +1207,30 @@ body.dim #flash{z-index:32}
     }
     return g;
   }
+  // lưới độ tối (0..1) trên khung chữ số: chịu được chữ mờ ở biển nhỏ hơn cách nhị phân
+  function sampleG(d, w, bb, lo, hi) {
+    var g = new Float32Array(TW * TH), sp = Math.max(1, hi - lo);
+    for (var j = 0; j < TH; j++) for (var i = 0; i < TW; i++) {
+      var xa = bb.x + Math.floor(i * bb.w / TW), xb = bb.x + Math.max(Math.floor((i + 1) * bb.w / TW), Math.floor(i * bb.w / TW) + 1);
+      var ya = bb.y + Math.floor(j * bb.h / TH), yb = bb.y + Math.max(Math.floor((j + 1) * bb.h / TH), Math.floor(j * bb.h / TH) + 1);
+      var c = 0, t = 0;
+      for (var y = ya; y < yb; y++) for (var x = xa; x < xb; x++) { t++; var p = (y * w + x) * 4; if (d[p] > d[p + 1] + 40) continue; var v = (hi - lum(d, p)) / sp; c += v < 0 ? 0 : v > 1 ? 1 : v; }
+      g[j * TW + i] = c / t;
+    }
+    return blurG(g);
+  }
+  function blurG(g) {
+    var o = new Float32Array(g.length);
+    for (var j = 0; j < TH; j++) for (var i = 0; i < TW; i++) {
+      var s = 0, n = 0;
+      for (var b = -1; b <= 1; b++) for (var a = -1; a <= 1; a++) { var x = i + a, y = j + b; if (x < 0 || y < 0 || x >= TW || y >= TH) continue; var k = a || b ? 1 : 2; s += g[y * TW + x] * k; n += k; }
+      o[j * TW + i] = s / n;
+    }
+    var m = 0, q; for (q = 0; q < o.length; q++) m += o[q]; m /= o.length;
+    var ss = 0; for (q = 0; q < o.length; q++) { o[q] -= m; ss += o[q] * o[q]; }
+    ss = Math.sqrt(ss) || 1; for (q = 0; q < o.length; q++) o[q] /= ss;
+    return o;
+  }
   function makeTpl() {
     TPL = [];
     var c = document.createElement('canvas'); c.width = 260; c.height = 110;
@@ -1216,7 +1244,7 @@ body.dim #flash{z-index:32}
         x.fillStyle = '#000'; x.font = s[0] + ' 84px Roboto, Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
         x.fillText(String(v), 130, 58);
         var d = x.getImageData(0, 0, 260, 110).data, bb = darkBox(d, 260, 110, 128, 0);
-        if (bb) TPL.push({ v: typeof v === 'string' ? -1 : v, g: sample(d, 260, bb, 128), ar: bb.w / bb.h });
+        if (bb) TPL.push({ v: typeof v === 'string' ? -1 : v, g: sample(d, 260, bb, 128), G: sampleG(d, 260, bb, 0, 255), ar: bb.w / bb.h });
       });
     });
     x.setTransform(1, 0, 0, 1, 0, 0);
@@ -1263,7 +1291,7 @@ body.dim #flash{z-index:32}
     if (iw < 8 || ih < 8) return 0;
     var cw = 120, ch = Math.max(20, Math.round(cw * ih / iw));
     dc.width = cw; dc.height = ch;
-    dx.drawImage(S.el, ix, iy, iw, ih, 0, 0, cw, ch);
+    dx.drawImage(frz(), ix, iy, iw, ih, 0, 0, cw, ch);
     var d = dx.getImageData(0, 0, cw, ch).data, sum = 0, n = 0, i, LS = [];
     // chỉ xét phần bên trong vòng đỏ (hình tròn bán kính 0,41), ngoài đó tô trắng
     for (var py = 0; py < ch; py++) for (var px = 0; px < cw; px++) {
@@ -1278,6 +1306,11 @@ body.dim #flash{z-index:32}
     if (notSpeedShape(d, cw, bb, thr)) { S.sDbg.notSpeed++; return -1; }
     var g = sample(d, cw, bb, thr), ar = bb.w / bb.h;
     if (!TPL) makeTpl();
+    var gb = { v: 0, s: -9 }, gs = -9;
+    if (LS.length > 40) { var GG = sampleG(d, cw, bb, LS[Math.floor(LS.length * 0.05)], LS[Math.floor(LS.length * 0.9)]);
+      for (var t2 = 0; t2 < TPL.length; t2++) { var T2 = TPL[t2], s2 = 0; for (var q2 = 0; q2 < GG.length; q2++) s2 += GG[q2] * T2.G[q2]; s2 -= 0.4 * Math.abs(Math.log(ar / T2.ar));
+        if (s2 > gb.s) { if (gb.v !== T2.v) gs = gb.s; gb = { v: T2.v, s: s2 }; } else if (T2.v !== gb.v && s2 > gs) gs = s2; }
+      readDigits.g = { v: gb.v, s: +gb.s.toFixed(2), sec: +gs.toFixed(2) }; }
     var best = { v: 0, s: -9 }, sec = -9;
     for (var t = 0; t < TPL.length; t++) {
       var T = TPL[t], s = 0;
@@ -1286,8 +1319,16 @@ body.dim #flash{z-index:32}
       if (s > best.s) { if (best.v !== T.v) sec = best.s; best = { v: T.v, s: s }; }
       else if (T.v !== best.v && s > sec) sec = s;
     }
+    readDigits.c = 0;
     if (best.v < 0 && best.s > 0.4) { S.sDbg.notSpeed++; return -1; }
-    return best.v > 0 && best.s > 0.45 && best.s - sec > 0.04 ? best.v : 0;
+    if (gb.v < 0 && gb.s > 0.45 && gb.s - gs > 0.05) { S.sDbg.notSpeed++; return -1; }
+    // 2 cách so mẫu: nhị phân (chữ rõ) và độ tối xám (biển nhỏ, chữ mờ); 2 cách nói 2 số khác nhau thì bỏ
+    var bOk = best.v > 0 && best.s > 0.45 && best.s - sec > 0.04, gOk = gb.v > 0 && gb.s > 0.45 && gb.s - gs > 0.05;
+    if (bOk && gOk && best.v !== gb.v) return 0;
+    var v = gOk ? gb.v : bOk ? best.v : 0;
+    // rất chắc (cả 2 cách cùng số, điểm cao): 1 lần thấy là đủ
+    if (v && bOk && gOk && gb.s > 0.65 && gb.s - gs > 0.12) readDigits.c = 1;
+    return v;
   }
   // vòng đỏ khép kín: từ tâm đi ra 16 hướng, hướng nào cũng gặp viền đỏ
   function ringOk(m, x0, y0, w, h, yM) {
@@ -1334,7 +1375,9 @@ body.dim #flash{z-index:32}
     if (sc.width !== SW || sc.height !== SH) { sc.width = SW; sc.height = SH; }
     var spv = speed();
     if (spv != null && spv < 5 / 3.6) { S.sv = []; S.ovV = []; S.kzV = []; S.tnV = []; return; }
-    sx.drawImage(S.el, 0, 0, SW, SH);
+    if (fz.width !== W || fz.height !== H) { fz.width = W; fz.height = H; }
+    fzx.drawImage(S.el, 0, 0, W, H); S.fz = fz; S.fzT = Date.now();
+    sx.drawImage(fz, 0, 0, SW, SH);
     if ((S.hoodN = (S.hoodN || 0) + 1) % 8 === 1) {
       var hf = hoodScan(SH, S.sNight), ha = S.hoodA || (S.hoodA = []);
       if (hf) { ha.push(hf); if (ha.length > 7) ha.shift(); S.hoodF = ha.slice().sort(function (a, b) { return a - b; })[ha.length >> 1]; }
@@ -1359,11 +1402,14 @@ body.dim #flash{z-index:32}
         if (py < yM - 1 && mask[p + SW] && !lab[p + SW]) { lab[p + SW] = 1; st[sp++] = p + SW; }
       }
       var w = x1 - x0 + 1, h = y1 - y0 + 1;
-      if (cnt < 25 || w < 10 || h < 10 || w > SW * 0.5) continue;
+      // ảnh chẩn đoán: vòng đỏ bị loại trước khi đọc số (để lần sau xem biển bị bỏ sót vì sao)
+      var dgB = cnt >= 15 && w >= 8 && h >= 8 && w <= SW * 0.5 && w / h >= 0.6 && w / h <= 1.6 && cnt / (w * h) >= 0.1 && cnt / (w * h) <= 0.65 && y1 < yM * 0.85 && !onDet(x0 / SW, y0 / SH, w / SW, h / SH) ? { x: x0 / SW, y: y0 / SH, w: w / SW, h: h / SH } : null;
+      if (cnt < 25 || w < 10 || h < 10 || w > SW * 0.5) { if (dgB && w >= 9 && h >= 9) snap('do-nho', dgB); continue; }
       var ar = w / h, fill = cnt / (w * h);
-      if (ar < 0.7 || ar > 1.4 || fill < 0.12 || fill > 0.6) continue;
-      if (w < 12 || h < 12 || x0 < 1 || y0 < 1 || x1 > SW - 2 || y1 > yM - 2) continue;
-      if (!ringOk(mask, x0, y0, w, h, yM)) continue;
+      if (ar < 0.7 || ar > 1.4 || fill < 0.12 || fill > 0.6) { if (dgB) snap('do-dang', dgB); continue; }
+      if (w < 12 || h < 12) { if (dgB) snap('do-nho', dgB); continue; }
+      if (x0 < 1 || y0 < 1 || x1 > SW - 2 || y1 > yM - 2) { if (dgB) snap('do-mep', dgB); continue; }
+      if (!ringOk(mask, x0, y0, w, h, yM)) { if (dgB) snap('do-vong', dgB); continue; }
       var red = 0, br = 0, tot = 0, wh = 0;
       for (var yy = Math.round(y0 + h * 0.3); yy < y0 + h * 0.7; yy++) for (var xx = Math.round(x0 + w * 0.3); xx < x0 + w * 0.7; xx++) {
         var k = yy * SW + xx, kp = k * 4, kl = lum(d, kp); tot++; br += kl;
@@ -1376,15 +1422,15 @@ body.dim #flash{z-index:32}
         if (tnCls.slash) snap('gachcheo', { x: x0 / SW, y: y0 / SH, w: w / SW, h: h / SH });
       }
       if (cfg.ovt !== 0 && tot && ovCheck(d, mask, x0, y0, w, h, night)) { S.ovB = { w: w / SW, cx: (x0 + w / 2) / SW, t: now }; S.ovV.push(now); snap('camvuot', { x: x0 / SW, y: y0 / SH, w: w / SW, h: h / SH }); found++; continue; }
-      if (!tot || red / tot > 0.15 || br / tot < (night ? 55 : 100) || wh / tot < 0.35) continue;
+      if (!tot || red / tot > 0.15 || br / tot < (night ? 55 : 100) || wh / tot < 0.35) { if (dgB) snap('do-giua', dgB); continue; }
       var nx = x0 / SW, ny = y0 / SH, skip = false;
       for (var q = 0; q < S.dets.length; q++) { var D = S.dets[q]; if (nx + w / SW > D.x && nx < D.x + D.w && ny + h / SH > D.y && ny < D.y + D.h) { skip = true; break; } }
-      if (skip) continue;
+      if (skip) { snap('do-xe', { x: nx, y: ny, w: w / SW, h: h / SH }); continue; }
       found++; S.sDbg.ring++;
       var v = readDigits(x0, y0, w, h, W / SW);
       snap(v > 0 ? 'tocdo-' + v : v < 0 ? 'taitrong' : 'vongdo', { x: nx, y: ny, w: w / SW, h: h / SH });
       if (v < 0) { S.nsB = { x: nx + w / SW / 2, y: ny + h / SH / 2, w: w / SW, h: h / SH, t: now }; continue; }
-      if (v) { S.sDbg.ok++; S.sBox = { x: nx, y: ny, w: w / SW, h: h / SH, v: v, t: now }; S.sv.push({ v: v, t: now, x: nx + w / SW / 2, y: ny + h / SH / 2 }); }
+      if (v) { S.sDbg.ok++; S.sBox = { x: nx, y: ny, w: w / SW, h: h / SH, v: v, t: now }; S.sv.push({ v: v, t: now, x: nx + w / SW / 2, y: ny + h / SH / 2, c: readDigits.c ? 2 : w < 18 ? 0.67 : 1 }); }
     }
     if (cfg.ovt !== 0 && (ovActive(now) || spdActive(now))) endScan(d, yM, now, night);
     if (cfg.kdc !== 0) kdcScan(d, yM, now, night);
@@ -1400,8 +1446,9 @@ body.dim #flash{z-index:32}
     if (NB && now - NB.t < 3000) S.sv = S.sv.filter(function (e) { return e.v > 30 || Math.abs(e.x - NB.x) > NB.w * 0.7 || Math.abs(e.y - NB.y) > (NB.h || NB.w) * 0.7; });
     // 3 lần cùng số; hoặc 2 lần cùng số mà không có số khác (xe chạy nhanh chỉ kịp thấy biển 1–2 giây)
     var cnts = {}, nk = 0;
-    for (i = 0; i < S.sv.length; i++) { var vv = S.sv[i].v; if (!cnts[vv]) nk++; cnts[vv] = (cnts[vv] || 0) + 1; }
-    for (var kv in cnts) if (cnts[kv] >= 3 || (cnts[kv] >= 2 && nk === 1)) { signOk(+kv, now); S.sv = []; break; }
+    for (i = 0; i < S.sv.length; i++) { var vv = S.sv[i].v; if (!cnts[vv]) nk++; cnts[vv] = (cnts[vv] || 0) + S.sv[i].c; }
+    // biển nhỏ (vòng < 18 điểm) đọc dễ nhầm nên mỗi lần chỉ tính 2/3 phiếu
+    for (var kv in cnts) if (cnts[kv] >= 2.99 || (cnts[kv] >= 1.99 && nk === 1)) { signOk(+kv, now); S.sv = []; break; }
   }
   // ---------- Biển cấm rẽ trái P.123a / cấm rẽ phải P.123b / cấm quay đầu P.124a: vòng đỏ, gạch chéo đỏ, mũi tên đen ----------
   var TNG = 16, TNT = null;
@@ -1465,18 +1512,36 @@ body.dim #flash{z-index:32}
   var tc = document.createElement('canvas'), tcx = tc.getContext('2d', { willReadFrequently: true }); tc.width = 64; tc.height = 64;
   // cắt đúng khung vòng đỏ từ hình gốc (nét hơn khung 320 px) rồi nhận dạng
   function turnCheck(x0, y0, w, h, k, night) {
-    try { tcx.clearRect(0, 0, 64, 64); tcx.drawImage(S.el, x0 * k, y0 * k, w * k, h * k, 0, 0, 64, 64); return tnCls(tcx.getImageData(0, 0, 64, 64).data, 64, night); } catch (e) { return 0; }
+    try { tcx.clearRect(0, 0, 64, 64); tcx.drawImage(frz(), x0 * k, y0 * k, w * k, h * k, 0, 0, 64, 64); return tnCls(tcx.getImageData(0, 0, 64, 64).data, 64, night); } catch (e) { return 0; }
   }
   var TN_NAME = { L: 'cấm rẽ trái', R: 'cấm rẽ phải', U: 'cấm quay đầu' }, TN_SVG = { L: '<path d="M24 31V21H15" fill="none" stroke="#111" stroke-width="3"/><path d="M16 15.5l-6 5.5 6 5.5z" fill="#111"/>', R: '<path d="M16 31V21h9" fill="none" stroke="#111" stroke-width="3"/><path d="M24 15.5l6 5.5-6 5.5z" fill="#111"/>', U: '<path d="M25 31V18a5 5 0 00-10 0v4" fill="none" stroke="#111" stroke-width="3"/><path d="M10.5 20.5l4.5 6 4.5-6z" fill="#111"/>' };
+  // ---------- Thanh biểu tượng biển: góc trái, ngay trên khung camera (dưới khung nếu không đủ chỗ) ----------
+  function sgBar() {
+    var b = $('sgBar');
+    if (!b) {
+      b = document.createElement('div'); b.id = 'sgBar';
+      b.style.cssText = 'position:fixed;z-index:30;left:8px;top:8px;display:flex;align-items:center;gap:6px;pointer-events:none';
+      document.body.appendChild(b); sgPos(); setInterval(sgPos, 400);
+    }
+    return b;
+  }
+  function sgPos() {
+    var b = $('sgBar'), c = $('camBox'); if (!b) return;
+    var on = 0; for (var i = 0; i < b.children.length; i++) if (b.children[i].style.display !== 'none') on = 1;
+    b.style.display = on ? 'flex' : 'none'; if (!on) return;
+    var sh = c && c.classList.contains('show'), l = sh ? c.offsetLeft : 8, t = sh ? c.offsetTop : Math.round(innerHeight * 0.33), bh = b.offsetHeight || 60;
+    var top = t - bh - 6; if (top < 4) top = sh ? t + c.offsetHeight + 6 : 4;
+    b.style.left = Math.max(4, Math.min(innerWidth - b.offsetWidth - 4, l)) + 'px'; b.style.top = top + 'px';
+  }
   function turnOk(e, now) {
     var k = e.k, isNew = k !== S.tnK || now - S.tnT > 60000;
     S.tnK = k; S.tnT = now;
     if (!isNew) return;
     postAll($('gofa').contentWindow, signMsg({ gofaTurn: k }, e, 0.7, now), 3);
     var el = $('tns');
-    if (!el) { el = document.createElement('div'); el.id = 'tns'; el.style.cssText = 'position:absolute;left:172px;top:34px;width:40px;height:40px;pointer-events:none;z-index:2'; $('camBox').appendChild(el); }
-    el.innerHTML = '<svg viewBox="0 0 40 40" width="40" height="40"><circle cx="20" cy="20" r="17.5" fill="#fff" stroke="#e63946" stroke-width="4.5"/>' + TN_SVG[k] + '<path d="M9 9L31 31" stroke="#e63946" stroke-width="3.5"/></svg>';
-    el.style.display = '';
+    if (!el) { el = document.createElement('div'); el.id = 'tns'; el.style.cssText = 'order:4;width:58px;height:58px;filter:drop-shadow(0 2px 4px rgba(0,0,0,.5))'; sgBar().appendChild(el); }
+    el.innerHTML = '<svg viewBox="0 0 40 40" width="58" height="58"><circle cx="20" cy="20" r="17.5" fill="#fff" stroke="#e63946" stroke-width="4.5"/>' + TN_SVG[k] + '<path d="M9 9L31 31" stroke="#e63946" stroke-width="3.5"/></svg>';
+    el.style.display = ''; sgPos();
     clearTimeout(S.tnTm); S.tnTm = setTimeout(function () { var x = $('tns'); if (x) x.style.display = 'none'; }, 20000);
     if (cfg.voice) speak('Biển ' + TN_NAME[k]);
     toast('⛔ Biển ' + TN_NAME[k], 2500);
@@ -1544,6 +1609,7 @@ body.dim #flash{z-index:32}
   }
   function kdcCheck(d, m, x0, y0, w, h, night) {
     var wT = night ? 95 : 140, ix0 = x0 + w * 0.08, ix1 = x0 + w * 0.92;
+    kdcCheck.q = 0;
     function band(fa, fb, cols) {
       var tot = 0, wh = 0, ya = Math.round(y0 + h * fa), yb = Math.round(y0 + h * fb);
       for (var x = Math.round(ix0); x < ix1; x++) {
@@ -1563,6 +1629,8 @@ body.dim #flash{z-index:32}
     cov = cols.length ? cov / cols.length : 0;
     if (!(mid >= 0.4 && top <= 0.15 && bot <= 0.15 && cov >= 0.6)) return 0;
     if (w > h * 1.7 ? !kdcHouse(d, m, x0, y0, w, h, wT) : h >= 12 && !kdcRoof(d, m, x0, y0, w, h, wT)) return 0;
+    // biển rõ nét (trên/dưới xanh sạch, dãy nhà trắng phủ gần hết bề ngang): máy chậm chỉ kịp thấy 1 lần thì 1 lần cũng đủ
+    var clean = w >= 16 && h >= 12 && mid >= 0.5 && top <= 0.06 && bot <= 0.08 && cov >= 0.75;
     function red(X, Y) {
       if (X < 0 || X >= SW || Y < 0 || (Y + 1) * SW > m.length) return 0;
       var k = Y * SW + X, p = k * 4;
@@ -1571,19 +1639,22 @@ body.dim #flash{z-index:32}
       return r > (night ? 40 : 70) && r - g >= (night ? 14 : 25) && r - b >= (night ? 4 : 0) && g <= b + 12 ? 1 : 0;
     }
     function diag(rev) {
-      var hit = 0;
+      var hit = 0, ea = 0, eb = 0;
       for (var t = 1; t < 16; t++) {
         var f = t / 16, X = Math.round(x0 + w * (rev ? 1 - f : f)), Y = Math.round(y0 + h * f), ok = 0;
         for (var yy = -1; yy <= 1 && !ok; yy++) for (var xx = -1; xx <= 1 && !ok; xx++) if (red(X + xx, Y + yy)) ok = 1;
-        hit += ok;
+        hit += ok; if (ok && t <= 5) ea++; if (ok && t >= 11) eb++;
       }
-      return hit;
+      // gạch chéo thật chạy từ góc tới góc; chữ đỏ giữa bảng tên chỉ đỏ ở khúc giữa
+      return ea >= 2 && eb >= 2 ? hit : Math.min(hit, 5);
     }
     var dg = Math.max(diag(false), diag(true)), nr = 0, yy2, xx2;
     for (yy2 = y0; yy2 < y0 + h; yy2++) for (xx2 = x0; xx2 < x0 + w; xx2++) nr += red(xx2, yy2);
     var rf = nr / (w * h);
-    if (dg >= 6 || rf >= 0.03) return 2;
-    return rf >= 0.012 ? 0 : 1;
+    if (dg >= 6) { kdcCheck.q = clean && dg >= 9 ? 1 : 0; return 2; }
+    if (rf >= 0.012) return 0;
+    kdcCheck.q = clean && rf < 0.004 ? 1 : 0;
+    return 1;
   }
   function kdcBox(d, m, x0, y0, w, h, y1, yM, night) {
     var a0 = Math.round(x0 + w * 0.15), a1 = Math.round(x0 + w * 0.85), gap = 0, yb = -1, y, x, nb, r, q, shp = 0;
@@ -1661,7 +1732,7 @@ body.dim #flash{z-index:32}
       if (hit) snap(hit === 2 ? 'kdc-het' : hit > 0 ? 'kdc-vao' : 'kdc-loai', { x: x0 / SW, y: y0 / kH, w: w / SW, h: (S.kzH || h) / kH });
       if (hit < 0) hit = 0;
     }
-    if (hit) S.kzV.push({ t: now, end: hit === 2 });
+    if (hit) { S.kzV.push({ t: now, end: hit === 2 }); if (kdcCheck.q) S.kzV.push({ t: now, end: hit === 2 }); }
     while (S.kzV.length && now - S.kzV[0].t > 4000) S.kzV.shift();
     if (hint && hit && (hit === 2 ? 0 : 1) === hint.u) { S.kzV = []; S.kzHint = null; kdcOk(hint.u, now); return; }
     if (S.kzV.length >= 2) {
@@ -1678,11 +1749,11 @@ body.dim #flash{z-index:32}
     var el = $('kzs');
     if (!el) {
       el = document.createElement('div'); el.id = 'kzs';
-      el.style.cssText = 'position:absolute;left:58px;top:34px;width:64px;height:44px;pointer-events:none;z-index:2';
-      $('camBox').appendChild(el);
+      el.style.cssText = 'order:2;width:84px;height:58px;filter:drop-shadow(0 2px 4px rgba(0,0,0,.5))';
+      sgBar().appendChild(el);
     }
-    el.innerHTML = '<svg viewBox="0 0 60 40" width="64" height="44"><rect x="1" y="1" width="58" height="38" rx="3" fill="#1d5fb8" stroke="#fff" stroke-width="2"/><path d="M8 33V22l6-5 6 5v11zM22 33V15l7-6 7 6v18zM38 33V20l7-5 7 5v13z" fill="#fff"/>' + (u ? '' : '<path d="M6 36L54 4" stroke="#e63946" stroke-width="5"/>') + '</svg>';
-    el.style.display = '';
+    el.innerHTML = '<svg viewBox="0 0 60 40" width="84" height="56"><rect x="1" y="1" width="58" height="38" rx="3" fill="#1d5fb8" stroke="#fff" stroke-width="2"/><path d="M8 33V22l6-5 6 5v11zM22 33V15l7-6 7 6v18zM38 33V20l7-5 7 5v13z" fill="#fff"/>' + (u ? '' : '<path d="M6 36L54 4" stroke="#e63946" stroke-width="5"/>') + '</svg>';
+    el.style.display = ''; sgPos();
     clearTimeout(S.kzTm); S.kzTm = setTimeout(function () { var e = $('kzs'); if (e) e.style.display = 'none'; }, 20000);
     toast(u ? '🏘 Biển bắt đầu khu đông dân cư' : '🌾 Biển hết khu đông dân cư', 2500);
   }
@@ -1711,11 +1782,11 @@ body.dim #flash{z-index:32}
     var el = $('ovs');
     if (!el) {
       el = document.createElement('div'); el.id = 'ovs';
-      el.style.cssText = 'position:absolute;left:126px;top:34px;width:40px;height:40px;pointer-events:none;z-index:2';
-      el.innerHTML = '<svg viewBox="0 0 100 100" width="40" height="40"><circle cx="50" cy="50" r="45" fill="#fff" stroke="#e63946" stroke-width="10"/><g transform="translate(18 38)"><rect x="2" y="8" width="26" height="12" rx="3" fill="#e63946"/><rect x="7" y="2" width="15" height="9" rx="2" fill="#e63946"/><circle cx="8" cy="21" r="3.5" fill="#e63946"/><circle cx="22" cy="21" r="3.5" fill="#e63946"/></g><g transform="translate(52 38)"><rect x="2" y="8" width="26" height="12" rx="3" fill="#111"/><rect x="7" y="2" width="15" height="9" rx="2" fill="#111"/><circle cx="8" cy="21" r="3.5" fill="#111"/><circle cx="22" cy="21" r="3.5" fill="#111"/></g></svg>';
-      $('camBox').appendChild(el);
+      el.style.cssText = 'order:3;width:58px;height:58px;filter:drop-shadow(0 2px 4px rgba(0,0,0,.5))';
+      el.innerHTML = '<svg viewBox="0 0 100 100" width="58" height="58"><circle cx="50" cy="50" r="45" fill="#fff" stroke="#e63946" stroke-width="10"/><g transform="translate(18 38)"><rect x="2" y="8" width="26" height="12" rx="3" fill="#e63946"/><rect x="7" y="2" width="15" height="9" rx="2" fill="#e63946"/><circle cx="8" cy="21" r="3.5" fill="#e63946"/><circle cx="22" cy="21" r="3.5" fill="#e63946"/></g><g transform="translate(52 38)"><rect x="2" y="8" width="26" height="12" rx="3" fill="#111"/><rect x="7" y="2" width="15" height="9" rx="2" fill="#111"/><circle cx="8" cy="21" r="3.5" fill="#111"/><circle cx="22" cy="21" r="3.5" fill="#111"/></g></svg>';
+      sgBar().appendChild(el);
     }
-    el.style.display = '';
+    el.style.display = ''; sgPos();
     clearTimeout(S.ovTm); S.ovTm = setTimeout(function () { var e = $('ovs'); if (e) e.style.display = 'none'; }, OV_MS);
     if (isNew) { postAll($('gofa').contentWindow, signMsg({ gofaOvt: 1 }, S.ovB, 0.7, now), 3); if (cfg.voice) speak('Biển cấm vượt'); toast('⛔ Biển cấm vượt', 2500); }
   }
@@ -1724,7 +1795,7 @@ body.dim #flash{z-index:32}
   function endScan(d0, yM0, now, night) {
     var SW = EW, W0 = vw(), H0 = vh(), EH = Math.round(EW * H0 / W0);
     if (ec.width !== EW || ec.height !== EH) { ec.width = EW; ec.height = EH; }
-    ex.drawImage(S.el, 0, 0, EW, EH);
+    ex.drawImage(frz(), 0, 0, EW, EH);
     var yM = Math.floor(EH * 0.75), d = ex.getImageData(0, 0, EW, yM).data;
     var n = SW * yM, dm = new Uint8Array(n), d1 = new Uint8Array(n), lab = new Uint8Array(n), st = new Int32Array(n), i, dk = night ? 70 : 135;
     // vạch chéo mảnh ở xa bị nhòe: lấy điểm hơi tối, rồi lấp khe giữa các vạch (lân cận 3x3 có >= 3 điểm tối)
@@ -1794,8 +1865,8 @@ body.dim #flash{z-index:32}
     S.signV = v; S.signT = now;
     var SB = S.sBox; postAll($('gofa').contentWindow, signMsg({ gofaSign: v }, SB && SB.v === v ? { w: SB.w, cx: SB.x + SB.w / 2, t: SB.t } : null, 0.7, now), 3);
     var el = $('sgn');
-    if (!el) { el = document.createElement('div'); el.id = 'sgn'; el.style.cssText = 'position:absolute;left:4px;top:22px;width:40px;height:40px;border-radius:50%;border:5px solid #e63946;background:#fff;color:#000;font:800 16px system-ui,Arial;display:flex;align-items:center;justify-content:center;box-sizing:border-box;pointer-events:none;z-index:2'; $('camBox').appendChild(el); }
-    el.textContent = v; el.style.display = '';
+    if (!el) { el = document.createElement('div'); el.id = 'sgn'; el.style.cssText = 'order:1;width:60px;height:60px;border-radius:50%;border:7px solid #e63946;background:#fff;color:#000;font:800 25px system-ui,Arial;letter-spacing:-1px;display:flex;align-items:center;justify-content:center;box-sizing:border-box;box-shadow:0 2px 6px rgba(0,0,0,.5)'; sgBar().appendChild(el); }
+    el.textContent = v; el.style.display = ''; sgPos();
     if (isNew) { if (cfg.voice) speak('Biển tốc độ ' + v); toast('Biển tốc độ ' + v + ' km/h', 2500); }
   }
 
