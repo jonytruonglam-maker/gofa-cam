@@ -1120,7 +1120,15 @@ body.dim #flash{z-index:32}
     cv.width = tw * cols; cv.height = th * rows; var x = cv.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, cv.width, cv.height);
     for (var i = 0; i < list.length; i++) {
       var px = (i % cols) * tw, py = Math.floor(i / cols) * th;
-      try { var bm = await createImageBitmap(list[i].blob); x.drawImage(bm, px, py, tw, th); } catch (e) {}
+      try {
+        var bm = await createImageBitmap(list[i].blob), bx = list[i].box; x.drawImage(bm, px, py, tw, th);
+        if (bx && bx.w > 0) {
+          var bw = bm.width, bh = bm.height, rw = Math.min(bw, Math.max(bx.w * bw * 2.4, 64)), rh = Math.min(bh, rw * 0.75);
+          var sx0 = Math.max(0, Math.min(bw - rw, (bx.x + bx.w / 2) * bw - rw / 2)), sy0 = Math.max(0, Math.min(bh - rh, (bx.y + bx.h / 2) * bh - rh / 2));
+          x.fillStyle = '#fff'; x.fillRect(px + 2, py + th - 134, 164, 124);
+          x.drawImage(bm, sx0, sy0, rw, rh, px + 4, py + th - 132, 160, 120);
+        }
+      } catch (e) {}
       x.fillStyle = 'rgba(0,0,0,.7)'; x.fillRect(px, py, 230, 26); x.fillStyle = '#ffeb3b'; x.font = 'bold 17px sans-serif';
       x.fillText('#' + (base + i + 1) + ' ' + list[i].kind, px + 6, py + 19);
       x.strokeStyle = '#000'; x.strokeRect(px, py, tw, th);
@@ -1521,6 +1529,19 @@ body.dim #flash{z-index:32}
     var sp = tp[Math.floor(tp.length * 0.8)] - tp[Math.floor(tp.length * 0.2)];
     return fl >= lo.length * 0.7 && bf >= 0.6 && bf <= 0.88 && tf >= 0.38 && sp >= Math.max(1, Math.round(h * 0.06));
   }
+  function kdcRoof(d, m, x0, y0, w, h, wT) {
+    var tp = [], nc = 0, x, y;
+    for (x = Math.round(x0 + w * 0.12); x < x0 + w * 0.88; x++) {
+      nc++;
+      for (y = Math.round(y0 + h * 0.04); y < y0 + h * 0.8; y++) {
+        var k = y * SW + x, p = k * 4;
+        if (!m[k] && lum(d, p) > wT && Math.max(d[p], d[p + 1], d[p + 2]) - Math.min(d[p], d[p + 1], d[p + 2]) < 75) { tp.push(y - y0); break; }
+      }
+    }
+    if (!nc || tp.length < nc * 0.6) return false;
+    tp.sort(function (a, b) { return a - b; });
+    return tp[Math.floor(tp.length * 0.9)] - tp[Math.floor(tp.length * 0.1)] >= Math.max(2, h * 0.1);
+  }
   function kdcCheck(d, m, x0, y0, w, h, night) {
     var wT = night ? 95 : 140, ix0 = x0 + w * 0.08, ix1 = x0 + w * 0.92;
     function band(fa, fb, cols) {
@@ -1541,7 +1562,7 @@ body.dim #flash{z-index:32}
     var cov = 0; for (var c = 0; c < cols.length; c++) cov += cols[c];
     cov = cols.length ? cov / cols.length : 0;
     if (!(mid >= 0.4 && top <= 0.15 && bot <= 0.15 && cov >= 0.6)) return 0;
-    if (w > h * 1.7 && !kdcHouse(d, m, x0, y0, w, h, wT)) return 0;
+    if (w > h * 1.7 ? !kdcHouse(d, m, x0, y0, w, h, wT) : h >= 12 && !kdcRoof(d, m, x0, y0, w, h, wT)) return 0;
     function red(X, Y) {
       if (X < 0 || X >= SW || Y < 0 || (Y + 1) * SW > m.length) return 0;
       var k = Y * SW + X, p = k * 4;
@@ -1589,24 +1610,51 @@ body.dim #flash{z-index:32}
       if (b > (night ? 50 : 62) && b - r > b * 0.5 && b - g > 12 && g < b * 0.78 && r < (night ? 70 : 100) && lum(d, p) < (night ? 110 : 145)) m[i] = 1;
       else if (r > (night ? 60 : 90) && r - g > (night ? 30 : 40) && r > b * 0.75) m[i] = 2;
     }
-    var hit = 0;
-    for (i = 0; i < n && !hit; i++) {
+    var hit = 0, C = [], AC = [], cid = new Int32Array(n);
+    for (i = 0; i < n; i++) {
       if (m[i] !== 1 || lab[i]) continue;
-      var sp = 0, x0 = SW, x1 = 0, y0 = yM, y1 = 0, cb = 0, cr = 0;
-      st[sp++] = i; lab[i] = 1;
+      var sp = 0, c = { x0: SW, x1: 0, y0: yM, y1: 0, cb: 0, cr: 0 }, id = AC.length + 1;
+      st[sp++] = i; lab[i] = 1; AC.push(c);
       while (sp) {
         var q = st[--sp], px = q % SW, py = (q - px) / SW;
-        if (m[q] === 1) cb++; else cr++;
-        if (px < x0) x0 = px; if (px > x1) x1 = px; if (py < y0) y0 = py; if (py > y1) y1 = py;
+        cid[q] = id;
+        if (m[q] === 1) c.cb++; else c.cr++;
+        if (px < c.x0) c.x0 = px; if (px > c.x1) c.x1 = px; if (py < c.y0) c.y0 = py; if (py > c.y1) c.y1 = py;
         if (px > 0 && m[q - 1] && !lab[q - 1]) { lab[q - 1] = 1; st[sp++] = q - 1; }
         if (px < SW - 1 && m[q + 1] && !lab[q + 1]) { lab[q + 1] = 1; st[sp++] = q + 1; }
         if (py > 0 && m[q - SW] && !lab[q - SW]) { lab[q - SW] = 1; st[sp++] = q - SW; }
         if (py < yM - 1 && m[q + SW] && !lab[q + SW]) { lab[q + SW] = 1; st[sp++] = q + SW; }
       }
-      var w = x1 - x0 + 1, h = y1 - y0 + 1, A = w * h;
-      if (cb < (hint ? 20 : 30) || w < (hint ? 10 : 13) || h < 5 || y0 < 1 || x0 < 1 || x1 > SW - 2 || w > SW * 0.4 || h > yM * 0.5) continue;
-      var ar = w / h, fb = cb / A;
-      if (ar < 0.9 || ar > 5 || fb < 0.3 || fb > 0.9 || cr / A > 0.25) continue;
+      if (c.cb >= 8) C.push(c);
+    }
+    for (var ci = 0; ci < C.length && !hit; ci++) {
+      if (C[ci].used) continue;
+      var c0 = C[ci], cj = { x0: c0.x0, x1: c0.x1, y0: c0.y0, y1: c0.y1, cb: c0.cb, cr: c0.cr }, jn = [], more = 1, it = 0;
+      while (more && it++ < 4 && jn.length < 6 && cj.x1 - cj.x0 < SW * 0.4) {
+        more = 0;
+        var hc = cj.y1 - cj.y0 + 1, G = Math.max(3, Math.round(hc * 0.8)), xa = Math.max(0, cj.x0 - G), xb = Math.min(SW - 1, cj.x1 + G);
+        for (var yj = cj.y0; yj <= cj.y1; yj++) for (var xj = xa; xj <= xb; xj++) {
+          if (xj === cj.x0) xj = cj.x1 + 1;
+          var oid = cid[yj * SW + xj]; if (!oid) continue;
+          var o = AC[oid - 1]; if (o === c0 || o.used || o.cb < 4 || jn.indexOf(o) >= 0) continue;
+          var ho = o.y1 - o.y0 + 1, ov = Math.min(cj.y1, o.y1) - Math.max(cj.y0, o.y0) + 1;
+          if (ho > hc * 2 + 4 || ov < Math.min(hc, ho) * 0.5) continue;
+          if (jn.length >= 6) break;
+          jn.push(o); more = 1;
+          cj.x0 = Math.min(cj.x0, o.x0); cj.x1 = Math.max(cj.x1, o.x1); cj.y0 = Math.min(cj.y0, o.y0); cj.y1 = Math.max(cj.y1, o.y1); cj.cb += o.cb; cj.cr += o.cr;
+        }
+      }
+      var cand = jn.length ? [cj, c0] : [c0];
+      for (var cc = 0; cc < cand.length; cc++) {
+        var K = cand[cc], x0 = K.x0, x1 = K.x1, y0 = K.y0, y1 = K.y1, cb = K.cb, cr = K.cr;
+        var w = x1 - x0 + 1, h = y1 - y0 + 1, A = w * h;
+        if (cb < (hint ? 20 : 30) || w < (hint ? 10 : 13) || h < 5 || y0 < 1 || x0 < 1 || x1 > SW - 2 || w > SW * 0.4 || h > yM * 0.5) continue;
+        var ar = w / h, fb = cb / A;
+        if (ar < 0.9 || ar > 5 || fb < 0.3 || fb > 0.9 || cr / A > 0.25) continue;
+        if (K === cj) for (var u = 0; u < jn.length; u++) jn[u].used = 1;
+        break;
+      }
+      if (cc >= cand.length) continue;
       hit = kdcBox(d, m, x0, y0, w, h, y1, yM, night);
       if (hit > 0) S.kzB = { w: w / SW, cx: (x0 + w / 2) / SW, t: now };
       var kH = SW * vh() / vw();
