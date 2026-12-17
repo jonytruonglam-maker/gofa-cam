@@ -1648,12 +1648,45 @@ body.dim #flash{z-index:32}
       // gạch chéo thật chạy từ góc tới góc; chữ đỏ giữa bảng tên chỉ đỏ ở khúc giữa
       return ea >= 2 && eb >= 2 ? hit : Math.min(hit, 5);
     }
+    // gạch chéo nhạt/mảnh (phai màu, ở xa): so màu trên đường chéo với 2 đường song song bên cạnh
+    function rq(X, Y) {
+      if (X < x0 || X >= x0 + w || Y < y0 || Y >= y0 + h) return null;
+      var p = (Y * SW + X) * 4, r = d[p], g = d[p + 1], b = d[p + 2];
+      return { q: r - (g + b) / 2, rg: r - g, wh: lum(d, p) > wT && Math.max(r, g, b) - Math.min(r, g, b) < 30 };
+    }
+    function rdiag(rev) {
+      var n = 0, ea = 0, eb = 0, off = Math.max(2, Math.round(h * 0.2));
+      for (var t = 1; t < 16; t++) {
+        var f = t / 16, X = Math.round(x0 + w * (rev ? 1 - f : f)), Y = Math.round(y0 + h * f), bd = null, bo = -999, a, xx, yy;
+        for (yy = -1; yy <= 1; yy++) for (xx = -1; xx <= 1; xx++) { a = rq(X + xx, Y + yy); if (a && (!bd || a.q > bd.q)) bd = a; }
+        for (var sg = -1; sg <= 1; sg += 2) for (yy = -1; yy <= 1; yy++) for (xx = -1; xx <= 1; xx++) { a = rq(X + xx, Y + sg * off + yy); if (a && a.q > bo) bo = a.q; }
+        if (!bd || bd.wh || bo === -999) continue;
+        var ok = bd.q >= 30 && bd.rg >= 20 || bd.q - bo >= 35 && bd.rg >= 8 ? 1 : 0;
+        n += ok; if (ok && t <= 5) ea++; if (ok && t >= 11) eb++;
+      }
+      return ea >= 2 && eb >= 2 ? n : Math.min(n, 3);
+    }
+    var rg2 = Math.max(rdiag(false), rdiag(true)); kdcCheck.rg = rg2;
     var dg = Math.max(diag(false), diag(true)), nr = 0, yy2, xx2;
     for (yy2 = y0; yy2 < y0 + h; yy2++) for (xx2 = x0; xx2 < x0 + w; xx2++) nr += red(xx2, yy2);
     var rf = nr / (w * h);
-    if (dg >= 6) { kdcCheck.q = clean && dg >= 9 ? 1 : 0; return 2; }
-    if (rf >= 0.012) return 0;
-    kdcCheck.q = clean && rf < 0.004 ? 1 : 0;
+    if (dg >= 6 || rg2 >= 7) { kdcCheck.q = clean && (dg >= 9 || rg2 >= 10) ? 1 : 0; return 2; }
+    // có dấu đỏ trên đường chéo nhưng chưa đủ chắc: có thể là biển hết bị phai, không được tính là biển vào
+    if (rf >= 0.012 || rg2 >= 3) return 0;
+    // biển bắt đầu: dãy nhà trắng là một khối liền gần hết bề ngang (biển qua đường, xe đạp, mũi tên, chữ thì trắng vụn hoặc hẹp)
+    var lr = 0, nl = 0;
+    for (yy2 = Math.round(y0 + h * 0.55); yy2 < Math.round(y0 + h * 0.72); yy2++) {
+      var best = 0, cur = 0, gp = 0, tt = 0;
+      for (xx2 = Math.round(ix0); xx2 < ix1; xx2++) {
+        var k3 = yy2 * SW + xx2, p3 = k3 * 4; tt++;
+        if (!m[k3] && lum(d, p3) > wT && Math.max(d[p3], d[p3 + 1], d[p3 + 2]) - Math.min(d[p3], d[p3 + 1], d[p3 + 2]) < 75) { cur += 1 + gp; gp = 0; if (cur > best) best = cur; }
+        else if (cur && gp < 1) gp++; else { cur = 0; gp = 0; }
+      }
+      lr += tt ? best / tt : 0; nl++;
+    }
+    lr = nl ? lr / nl : 0; kdcCheck.lr = lr;
+    if (lr < 0.7) return 0;
+    kdcCheck.q = clean && rf < 0.004 && lr >= 0.8 && rg2 === 0 ? 1 : 0;
     return 1;
   }
   function kdcBox(d, m, x0, y0, w, h, y1, yM, night) {
