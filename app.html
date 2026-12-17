@@ -232,13 +232,20 @@
   #navLanes svg{width:24px;height:24px}
   #navThen{flex-basis:100%;display:none;align-items:center;gap:6px;font-size:15px;font-weight:700;background:rgba(0,0,0,.22);border-radius:10px;padding:3px 10px}
   #navThen svg{width:22px;height:22px;display:block}
+  #navBar{flex-basis:100%;height:7px;border-radius:4px;background:rgba(255,255,255,.25);overflow:hidden;display:none}
+  #navBar i{display:block;height:100%;width:0;background:#fff;border-radius:4px;transition:width .9s linear}
+  #navTop.near{background:#c2410c!important}
+  #jct{position:absolute;right:10px;top:calc(104px + var(--navx, 0px));z-index:640;width:136px;background:rgba(14,20,28,.9);border-radius:16px;padding:6px 0 7px;display:none;flex-direction:column;align-items:center;box-shadow:0 4px 14px rgba(0,0,0,.45);pointer-events:none}
+  #jct svg{width:124px;height:124px;display:block}
+  #jct b{font:800 15px system-ui,sans-serif;color:#fff;line-height:1.2;text-align:center;padding:0 6px}
+  body.navigating.barsOn #jct{opacity:0}
   .altTag{display:inline-block;transform:translate(-50%,-50%);background:#fff;color:#333;border-radius:8px;padding:3px 7px;font:700 13px system-ui,sans-serif;white-space:nowrap;box-shadow:0 1px 5px rgba(0,0,0,.55);cursor:pointer}
   .altTag.sel{background:#1a73e8;color:#fff}
   .evr{width:26px;height:26px;border-radius:50%;background:#6b7785;border:2px solid #fff;color:#fff;display:flex;align-items:center;justify-content:center;font-size:14px;box-shadow:0 2px 6px rgba(0,0,0,.5)}
   .evr.vf{background:#1fb26b}
   #navTop{flex-wrap:wrap;position:absolute;left:10px;right:10px;top:10px;z-index:650;background:#0f7b4f;border-radius:16px;padding:10px 14px;display:none;gap:12px;align-items:center;color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.45)}
-  #navArrow svg{width:56px;height:56px;display:block}
-  #navDist{font-family:var(--numfont);font-weight:800;font-size:calc(36px * var(--ns));line-height:1}
+  #navArrow svg{width:74px;height:74px;display:block}
+  #navDist{font-family:var(--numfont);font-weight:800;font-size:calc(46px * var(--ns));line-height:1}
   #navText{font-size:17px;font-weight:600;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
   #navBottom{position:absolute;left:12px;right:12px;bottom:18px;z-index:650;background:var(--panel);border-radius:22px;padding:12px 14px;display:none;align-items:center;gap:10px;box-shadow:0 4px 14px rgba(0,0,0,.45)}
   #navEta{font-size:26px;color:var(--green);font-weight:800}
@@ -360,7 +367,7 @@
 <div id="road"></div>
 <div id="kdc" style="display:none"></div>
 <div id="signbar"></div>
-<div id="navTop"><div id="navArrow"></div><div style="flex:1;min-width:0"><div id="navDist"></div><div id="navText"></div></div><div id="navLanes"></div><div id="navThen"></div></div>
+<div id="navTop"><div id="navArrow"></div><div style="flex:1;min-width:0"><div id="navDist"></div><div id="navText"></div></div><div id="navLanes"></div><div id="navThen"></div><div id="navBar"><i></i></div></div><div id="jct"></div>
 
 <div id="rightbar" class="bar">
   <button id="btnLayer" title="Đổi bản đồ"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/><path d="M3 17.5l9 5 9-5" opacity=".0"/></svg></button>
@@ -2115,11 +2122,12 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
       const all = merge();
       if (all.length || fin) showList(all, '', gmFoot(v));
     }
-    const tp = tomtomSearch(v).catch(()=>[]).then(r=>{ tt = r || []; draw(false); });
-    const gp = (v.length >= 3 ? googleGeo(v).catch(()=>[]) : Promise.resolve([])).then(r=>{ gi = r || []; draw(false); });
-    const pp = photon(v, seq).catch(()=>[]).then(r=>{ ph = r || []; });
-    await tmo(Promise.all([tp, gp]), 8000);
-    if (!tt.length && !gi.length){
+    const tp = Promise.resolve();
+    let gFail = false;
+    const gp = (v.length >= 3 ? googleGeo(v).catch(()=>{ gFail = true; return []; }) : Promise.resolve([])).then(r=>{ gi = r || []; draw(false); });
+    const gr = await tmo(gp.then(()=>1), 9000); if (!gr) gFail = true;
+    if (gFail && !gi.length){
+      const pp = photon(v, seq).catch(()=>[]).then(r=>{ ph = r || []; });
       await tmo(pp, 5000);
       if (!ph.length) ph = (await tmo(nominatim(v).catch(()=>[]), 8000)) || [];
     }
@@ -2823,17 +2831,18 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
   
   
   function headingMode(){ return canRotate && (!!nav || !!cfg.headingUp); }
+  function hdNav(){ return nav && nav.rb != null && Date.now() - (nav.rbT || 0) < 6000 ? nav.rb : heading; }
   function followCar(p){
     const hu = headingMode();
     if (canRotate){
-      map.setBearing(hu ? -heading : 0);
+      map.setBearing(hu ? -hdNav() : 0);
       if (map.setPitch) map.setPitch(hu && nav && cfg.tilt !== false ? 45 : 0);
     }
     const z = nav && nav.autoZ ? nav.autoZ : Math.max(map.getZoom(), nav ? 17 : 16);
     let target = [p.lat, p.lon];
     if (hu){
       const h = map.getSize().y, mpp = 156543.03 * Math.cos(p.lat*Math.PI/180) / Math.pow(2, z);
-      const D = h * (nav ? 0.25 : 0.18) * mpp, r = heading*Math.PI/180;
+      const D = h * (nav ? 0.25 : 0.18) * mpp, r = hdNav()*Math.PI/180;
       target = [p.lat + D*Math.cos(r)/111320, p.lon + D*Math.sin(r)/(111320*Math.cos(p.lat*Math.PI/180))];
     }
     map.setView(target, z, {animate:true});
@@ -2841,7 +2850,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
   function updateCarIcon(){
     const ce = document.getElementById('carEl');
     const b = canRotate ? map.getBearing() : 0;
-    if (ce) ce.style.transform = 'rotate(' + (heading + b) + 'deg)';
+    if (ce) ce.style.transform = 'rotate(' + (hdNav() + b) + 'deg)';
     const cs = document.getElementById('compassSvg'); if (cs) cs.style.transform = 'rotate(' + b + 'deg)';
   }
   if (canRotate) map.on('rotate', updateCarIcon);
@@ -3198,8 +3207,9 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
     if (!M3.ready) return;
     var z = Math.max(12, Math.min(19.5, (nav && nav.autoZ ? nav.autoZ : 17) - 0.6 + (M3.zOff || 0)));
     var h = M3.map.getContainer().clientHeight || 600;
-    M3.car.setLngLat([p.lon, p.lat]); M3.car.setRotation(heading);
-    M3.map.easeTo({center:[p.lon, p.lat], bearing:heading, pitch:60, zoom:z,
+    var hb = hdNav();
+    M3.car.setLngLat([p.lon, p.lat]); M3.car.setRotation(hb);
+    M3.map.easeTo({center:[p.lon, p.lat], bearing:hb, pitch:60, zoom:z,
       padding:{top:Math.round(h * 0.42), bottom:0, left:0, right:0}, duration:now ? 0 : 900, easing:function(t){ return t; }});
   }
   function m3Start(){
@@ -3423,7 +3433,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
     if (routeLine) map.removeLayer(routeLine);
     if (routeCasing) map.removeLayer(routeCasing);
     routeLine = routeCasing = null;
-    showNavUi(false);
+    showNavUi(false); $('jct').style.display = 'none'; $('navTop').classList.remove('near');
     if (canRotate){ if (!cfg.headingUp) map.setBearing(0); if (map.setPitch) map.setPitch(0); }
   }
   async function reroute(){
@@ -3525,6 +3535,117 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
     if (bd < 25) car.setLatLng(s);
     m3Route(ll);
   }
+  function navPtAt(n, d){
+    const c = n.cum, P = n.pts, e = c.length - 1;
+    d = Math.max(0, Math.min(c[e], d));
+    let lo = 0, hi = e;
+    while (hi - lo > 1){ const m = (lo + hi) >> 1; if (c[m] <= d) lo = m; else hi = m; }
+    const L = c[hi] - c[lo], t = L > 0 ? (d - c[lo]) * (1 / L) : 0;
+    return {lat:P[lo].lat + (P[hi].lat - P[lo].lat) * t, lon:P[lo].lon + (P[hi].lon - P[lo].lon) * t};
+  }
+  function angN(d){ return ((d % 360) + 540) % 360 - 180; }
+  function isTurnStep(st){ return !!st && st.type !== 'arrive' && st.type !== 'depart' && !((st.type === 'continue' || st.type === 'new name') && (!st.mod || st.mod === 'straight')); }
+  function turnAng(n, st){
+    if (st.ang !== undefined) return st.ang;
+    const c = n.cum[st.idx], a = navPtAt(n, c - 25), m = navPtAt(n, c), b = navPtAt(n, c + 25);
+    st.ang = dist(a, m) < 5 || dist(m, b) < 5 ? null : angN(bearing(m, b) - bearing(a, m));
+    return st.ang;
+  }
+  function bendSvg(ang){
+    const r = ang * Math.PI / 180, L = 15, cx = 24, cy = 27;
+    const ex = cx + L * Math.sin(r), ey = cy - L * Math.cos(r);
+    const ux = Math.sin(r), uy = -Math.cos(r), tip = [ex + 9 * ux, ey + 9 * uy], b1 = [ex + 7 * uy, ey - 7 * ux], b2 = [ex - 7 * uy, ey + 7 * ux];
+    const f = v=>v.toFixed(1);
+    return `<svg viewBox="0 0 48 48"><path d="M24 47V${cy}L${f(ex)} ${f(ey)}" fill="none" stroke="#fff" stroke-width="7" stroke-linejoin="round"/><path d="M${f(tip[0])} ${f(tip[1])}L${f(b1[0])} ${f(b1[1])}L${f(b2[0])} ${f(b2[1])}z" fill="#fff"/></svg>`;
+  }
+  function wayBranches(M, out){
+    const ti = Math.floor(M.lat/TS), tj = Math.floor(M.lon/TS), kx = Math.cos(M.lat*Math.PI/180) * 111320, ky = 110540;
+    let found = 0;
+    for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++){
+      const T = roadTiles[(ti+di) + '_' + (tj+dj)];
+      if (!T || !T.ways) continue;
+      if (di === 0 && dj === 0) found = 1;
+      T.ways.forEach(w=>{
+        const g = w.g, hw = w.tg && w.tg.highway; if (!g || g.length < 4 || hw === 'service') return;
+        let bd = 1e9, bi = -1, bt = 0;
+        for (let i = 0; i + 3 < g.length; i += 2){
+          const ax = (g[i+1]-M.lon)*kx, ay = (g[i]-M.lat)*ky, bx = (g[i+3]-M.lon)*kx, by = (g[i+2]-M.lat)*ky;
+          const dx = bx-ax, dy = by-ay, L2 = dx*dx + dy*dy;
+          let t = L2 ? -(ax*dx + ay*dy) * (1 / L2) : 0; t = Math.max(0, Math.min(1, t));
+          const x = ax + t*dx, y = ay + t*dy, d = Math.sqrt(x*x + y*y);
+          if (d < bd){ bd = d; bi = i; bt = t; }
+        }
+        if (bd > 16 || bi < 0) return;
+        const Q = {lat:g[bi] + (g[bi+2]-g[bi])*bt, lon:g[bi+1] + (g[bi+3]-g[bi+1])*bt};
+        const walk = dir=>{
+          let prev = Q, run = 0, k = dir > 0 ? bi + 2 : bi, end = null;
+          while (k >= 0 && k + 1 < g.length){
+            const P = {lat:g[k], lon:g[k+1]}, d = dist(prev, P);
+            if (run + d >= 25){ const f = (25 - run) * (1 / d); end = {lat:prev.lat + (P.lat-prev.lat)*f, lon:prev.lon + (P.lon-prev.lon)*f}; run = 25; break; }
+            run += d; prev = P; end = P; k += dir > 0 ? 2 : -2;
+          }
+          if (end && run >= 9) out.push(bearing(Q, end));
+        };
+        walk(1); walk(-1);
+      });
+    }
+    return found;
+  }
+  function jctData(n, st){
+    if (st.jct && (st.jct.ok || Date.now() - st.jct.t < 4000)) return st.jct;
+    const c = n.cum[st.idx], M = navPtAt(n, c), A = navPtAt(n, c - 28), B = navPtAt(n, c + 28);
+    const hin = bearing(A, M), bout = bearing(M, B), raw = [];
+    const ok = wayBranches(M, raw);
+    const br = [];
+    const add = (b, k)=>{
+      for (const x of br){ if (Math.abs(angN(x.b - b)) < 30){ if (k){ x.k = k; x.b = b; } return; } }
+      br.push({b:b, k:k});
+    };
+    add((hin + 180) % 360, 1); add(bout, 2);
+    raw.forEach(b=>add(b, 0));
+    if (br.filter(x=>x.k === 2).length === 0) br.push({b:bout, k:2});
+    const roads = raw.length > 0, cnt = br.length;
+    const name = roads && cnt >= 3 && cnt <= 6 ? ['', '', '', 'ngã ba', 'ngã tư', 'ngã năm', 'ngã sáu'][cnt] : '';
+    st.jct = {hin, bout, br, cnt, name, ok:ok && roads, t:Date.now()};
+    if (/roundabout|rotary/.test(st.type)){
+      let d = 40, Q = B;
+      while (d < 260){ Q = navPtAt(n, c + d); if (dist(M, Q) > 55) break; d += 15; }
+      st.jct.rx = angN(bearing(M, Q) - hin);
+    }
+    return st.jct;
+  }
+  function jctSvg(j, st){
+    const C = 60, R = 56, f = v=>v.toFixed(1);
+    const pt = (rel, r)=>[C + r * Math.sin(rel * Math.PI / 180), C - r * Math.cos(rel * Math.PI / 180)];
+    let s = '<svg viewBox="0 0 120 120">';
+    if (/roundabout|rotary/.test(st.type)){
+      const rr = 24, rx = j.rx == null ? 0 : j.rx, e0 = pt(180, rr), e1 = pt(rx, rr), o = pt(rx, R), o2 = pt(rx, R - 11), i0 = pt(180, R);
+      const sw = 180 - rx;
+      s += `<circle cx="60" cy="60" r="${rr}" fill="none" stroke="#7d8894" stroke-width="13"/>`;
+      s += `<path d="M${f(i0[0])} ${f(i0[1])}L${f(e0[0])} ${f(e0[1])}" stroke="#7d8894" stroke-width="13"/><path d="M${f(e1[0])} ${f(e1[1])}L${f(o[0])} ${f(o[1])}" stroke="#7d8894" stroke-width="13"/>`;
+      s += `<path d="M${f(i0[0])} ${f(i0[1])}L${f(e0[0])} ${f(e0[1])}A${rr} ${rr} 0 ${sw > 180 ? 1 : 0} 0 ${f(e1[0])} ${f(e1[1])}L${f(o2[0])} ${f(o2[1])}" fill="none" stroke="#3b8bff" stroke-width="8" stroke-linejoin="round"/>`;
+      s += jctHead(o2, rx);
+      s += `<text x="60" y="67" font-size="20" font-weight="800" fill="#fff" text-anchor="middle" font-family="Arial">${st.exit || 1}</text></svg>`;
+      return s;
+    }
+    let route = '', outRel = 0;
+    j.br.forEach(x=>{ const rel = angN(x.b - j.hin), e = pt(rel, R);
+      s += `<path d="M60 60L${f(e[0])} ${f(e[1])}" stroke="#7d8894" stroke-width="15" stroke-linecap="round"/>`;
+      if (x.k === 2) outRel = rel; });
+    const i0 = pt(180, R), o = pt(outRel, R - 8);
+    s += `<path d="M${f(i0[0])} ${f(i0[1])}L60 60L${f(o[0])} ${f(o[1])}" fill="none" stroke="#3b8bff" stroke-width="9" stroke-linejoin="round"/>`;
+    s += jctHead(o, outRel) + '<circle cx="60" cy="60" r="4" fill="#3b8bff"/></svg>';
+    return s;
+  }
+  function jctHead(o, rel){
+    const r = rel * Math.PI / 180, ux = Math.sin(r), uy = -Math.cos(r), f = v=>v.toFixed(1);
+    const t = [o[0] + 9 * ux, o[1] + 9 * uy], a = [o[0] + 8 * uy - 2 * ux, o[1] - 8 * ux - 2 * uy], b = [o[0] - 8 * uy - 2 * ux, o[1] + 8 * ux - 2 * uy];
+    return `<path d="M${f(t[0])} ${f(t[1])}L${f(a[0])} ${f(a[1])}L${f(b[0])} ${f(b[1])}z" fill="#fff" stroke="#3b8bff" stroke-width="2"/>`;
+  }
+  function jctWord(n, st){
+    if (!isTurnStep(st) || /roundabout|rotary/.test(st.type) || st.mod === 'uturn') return '';
+    const j = st.jct; return j && j.name ? 'tới ' + j.name + ', ' : '';
+  }
   function navUpdate(p, silentFirst){
     const n = nav; if (!n) return;
     
@@ -3539,6 +3660,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
     const a = n.pts[n.ptIdx], b = n.pts[Math.min(n.ptIdx+1, n.pts.length-1)];
     const along = n.cum[n.ptIdx] + Math.min(dist(a, p), dist(a, b));
     if (!n.off) trimRoute(n, p, a, b, bd);
+    if (!n.off && bd < 30){ const A1 = navPtAt(n, along), B1 = navPtAt(n, along + 30); if (dist(A1, B1) > 6){ n.rb = bearing(A1, B1); n.rbT = Date.now(); } }
     if (n.side === undefined){ n.side = destSide(n); const la = n.steps[n.steps.length-1]; if (la && la.type === 'arrive') la.side = n.side; }
     while (n.stepIdx < n.steps.length-1 && n.cum[n.steps[n.stepIdx].idx] - along < 12) n.stepIdx++;
     const st = n.steps[Math.min(n.stepIdx, n.steps.length-1)];
@@ -3553,16 +3675,17 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
       toast('🏁 Đã đến nơi', 4000); stopNav(); return;
     }
     
-    const ths = p.spd > 16 ? [1000, 400, 70] : [500, 150, 35];
+    const ths = p.spd > 16 ? [800, 300, 70] : [300, 100, 30];
+    if (isTurnStep(st) && dNext < 450) jctData(n, st);
     if (!silentFirst){
       for (const th of ths){
         if (dNext <= th && !n.spoken[n.stepIdx + '@' + th]){
-          ths.forEach(t=>{ if (t >= th) n.spoken[n.stepIdx + '@' + t] = 1; });
+          ths.forEach(t=>{ if (t >= th || dNext - t < 40) n.spoken[n.stepIdx + '@' + t] = 1; });
           const txt = sayStep(st);
           const st2 = n.steps[n.stepIdx+1], gap2 = st2 ? n.cum[st2.idx] - n.cum[st.idx] : 1e9;
           const thn = st2 && st.type !== 'arrive' && gap2 < 150 ? ', rồi ' + sayStep(st2) : '';
           const lh = th !== ths[2] && st.lanes ? laneHint(st.lanes) : '';
-          say((th === ths[2] ? cap(txt) + (st.type === 'arrive' ? '' : ' ngay') : fmtDistSay(dNext) + ' nữa ' + txt) + (lh ? ', ' + lh : '') + thn);
+          say((th === ths[2] ? cap(txt) + (st.type === 'arrive' ? '' : ' ngay') : fmtDistSay(dNext) + ' nữa, ' + jctWord(n, st) + txt) + (lh ? ', ' + lh : '') + thn);
           break;
         }
       }
@@ -3573,7 +3696,15 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
     } else ths.forEach(t=>{ if (dNext > t) return; n.spoken[n.stepIdx + '@' + t] = 1; });
     if (n.src === 'google' && Date.now() - (n.trT || 0) > 300000) trCheck(); 
     
-    $('navArrow').innerHTML = arrowSvg(st);
+    const ta = isTurnStep(st) && !/roundabout|rotary/.test(st.type) && st.mod !== 'uturn' ? turnAng(n, st) : null;
+    $('navArrow').innerHTML = ta != null && Math.abs(ta) >= 12 ? bendSvg(ta) : arrowSvg(st);
+    const turnNear = isTurnStep(st);
+    $('navTop').classList.toggle('near', turnNear && dNext < 100);
+    $('navBar').style.display = turnNear && dNext < 300 ? 'block' : 'none';
+    $('navBar').firstChild.style.width = turnNear && dNext < 300 ? Math.round(100 - dNext * (1 / 3)) + '%' : '0';
+    const jj = turnNear && dNext < 400 && st.mod !== 'uturn' ? jctData(n, st) : null;
+    if (jj){ $('jct').innerHTML = jctSvg(jj, st) + '<b>' + (/roundabout|rotary/.test(st.type) ? 'Lối ra thứ ' + (st.exit || 1) : jj.name ? cap(jj.name) : '') + '</b>'; $('jct').style.display = 'flex'; }
+    else $('jct').style.display = 'none';
     $('navDist').textContent = fmtDist(dNext);
     $('navText').textContent = cap(stepText(st));
     const ls = st.lanes && dNext < 800 ? st.lanes : null;
@@ -3583,7 +3714,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
     $('navThen').innerHTML = showThen ? 'Sau đó ' + arrowSvg(sN) + '<span>' + (sN.type === 'arrive' ? 'đến nơi' : (gN < 60 ? 'ngay' : fmtDist(gN))) + '</span>' : '';
     $('navThen').style.display = showThen ? 'flex' : 'none';
     document.body.style.setProperty('--navx', Math.max(0, $('navTop').offsetHeight - 80) + 'px');
-    n.autoZ = dNext < 300 && st.type !== 'arrive' ? 18 : (p.spd > 16 ? 16 : 17);
+    n.autoZ = turnNear && dNext < 150 ? 18 : (turnNear && dNext < 400 ? 17 : (p.spd > 16 ? 16 : 17));
     turnArrow(n, st, dNext);
     const remT = n.trEta ? Math.max(60, n.trEta.s - (Date.now() - n.trEta.t) / 1000) : n.duration * (n.total ? remain / n.total : 0);
     const trN = n.trNow != null ? n.trNow : trDelay(n);
