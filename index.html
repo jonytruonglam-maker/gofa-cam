@@ -134,6 +134,7 @@ body.dim #flash{z-index:32}
   <div class="row"><div>Tự tiết kiệm pin / đỡ nóng máy<small>Giảm tải khi pin dưới 25%, máy chậm, đứng yên; tắt camera khi đứng yên 10 phút</small></div><input type="checkbox" class="sw" data-k="eco"></div>
   <div class="row"><div>🧊 Chế độ mát máy<small>Camera giữ 1280×720 nhưng 15 hình/giây (thay vì 30). Nhận diện xe theo tốc độ: từ 60 km/h như cũ, chạy chậm thưa hơn, đứng yên thưa hẳn. Vẽ khung nhẹ hơn. Biển báo quét như cũ</small></div><input type="checkbox" class="sw" data-k="cool"></div>
   <div class="row"><div>🌙 Tối màn hình<small>Che đen màn hình, camera vẫn quay, vẫn đọc cảnh báo. Chạm màn hình để xem 20 giây. Có nút 🌙/☀ trên khung camera</small></div><input type="checkbox" class="sw" data-k="dim"></div>
+  <div class="row"><div>🛠 Tự gửi lỗi cho Claude sửa<small>Lỗi của camera và ảnh biển đọc nghi sai được gửi vào Sheet "Hoa Tiêu – Nhật ký lỗi" trong Drive của anh. Dùng chung công tắc với app: tắt ở đây là tắt cả app</small></div><input type="checkbox" class="sw" id="errLogOn"></div>
   <h4>🚗 Camera hành trình</h4>
   <div class="row"><div>Ghi vòng như camera hành trình<small>Luôn giữ 3 phút gần nhất trong bộ nhớ tạm, không ghi ra máy. Chỉ lưu khi bấm nút 💾 Lưu cạnh nút 📷, hoặc khi phanh gấp / va chạm. Chỉ ghi khi đang mở app và bật camera. Có làm máy ấm thêm chút</small></div><input type="checkbox" class="sw" data-k="dash"></div>
   <div class="row"><div>Tự lưu khi phanh gấp / va chạm<small>Dùng cảm biến rung của máy và tốc độ GPS</small></div><input type="checkbox" class="sw" data-k="dashG"></div>
@@ -178,6 +179,7 @@ body.dim #flash{z-index:32}
     try {
       msg = String(msg == null ? '' : (msg.message || msg)).slice(0, 400);
       if (!msg || msg === 'Script error.') return;
+      if (lsGet('ht_errlog', 1) === 0) return;
       if (type === 'promise' && NET.test(msg)) return;
       var key = type + '|' + msg.slice(0, 160), s = SEEN[key];
       if (s && !once) { s.n++; return; }
@@ -191,6 +193,7 @@ body.dim #flash{z-index:32}
     } catch (e) {}
   }
   function flush(keep) {
+    if (lsGet('ht_errlog', 1) === 0) { if (Q.length) { Q = []; save(); } return; }
     if (busy || !Q.length) return;
     busy = true;
     var rows = Q.slice(0, 20);
@@ -217,6 +220,10 @@ body.dim #flash{z-index:32}
       if (kind.slice(0, 6) === 'tocdo-' && !OKSPD[+kind.slice(6)]) add('bien-la', 'Đọc biển tốc độ lạ: ' + kind.slice(6), '');
     } catch (e) {}
   };
+  function swInit(){ var el = document.getElementById('errLogOn'); if (!el || el._w) return; el._w = 1; el.checked = !(lsGet('ht_errlog', 1) === 0); el.onchange = function(){ lsSet('ht_errlog', el.checked ? 1 : 0); if (!el.checked) { Q = []; save(); } }; }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', swInit); else swInit();
+  setTimeout(swInit, 3000);
+  window.addEventListener('storage', function(e){ if (e.key !== 'ht_errlog') return; var el = document.getElementById('errLogOn'); if (el) el.checked = !(lsGet('ht_errlog', 1) === 0); });
   window.htCamErr = function (type, e) { add(type || 'khac', e, e && e.stack); };
   /* Ảnh biển bị loại hoặc đọc nghi sai: gửi ảnh nhỏ lên thư mục Drive "Hoa Tiêu – Ảnh lỗi camera" (logPic), chạy nền, tối đa 40 ảnh/ngày. */
   var PQ = [], PLAST = {}, pbusy = false, PMAX = 40;
@@ -227,6 +234,7 @@ body.dim #flash{z-index:32}
     return '';
   }
   function picSend() {
+    if (lsGet('ht_errlog', 1) === 0) { PQ = []; return; }
     if (pbusy || !PQ.length) return;
     if (navigator.onLine === false) { setTimeout(picSend, 60000); return; }
     pbusy = true;
@@ -242,6 +250,7 @@ body.dim #flash{z-index:32}
   window.htCamPic = function (kind, box, src, spd, pos) {
     try {
       kind = String(kind || '');
+      if (lsGet('ht_errlog', 1) === 0) return;
       var cat = picKind(kind), now = Date.now();
       if (!cat || !src) return;
       if (now - (PLAST[cat] || 0) < (cat === 'do' ? 300000 : 120000)) return;
