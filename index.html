@@ -157,7 +157,7 @@ body.dim #flash{z-index:32}
   <div class="row"><div>1. Khoảng cách: đậu sau 1 ô tô, cách đúng <input type="number" id="calD" value="10" min="3" max="40"> m<small>Xe đó phải có khung xanh trên hình</small></div><button class="btn" id="calBtn">Chỉnh</button></div>
   <div class="row"><div>2. Giữa làn: khi đang chạy giữa làn, đường có vạch rõ<small>Dùng khi điện thoại gắn lệch sang một bên</small></div><button class="btn" id="cenBtn">Chỉnh</button></div>
   <div class="row"><div>3. Đường chân trời (vạch vàng đứt trên hình)<small>Kéo cho trùng chỗ mặt đường xa nhất (để nguyên thì app tự dò)</small></div><input type="range" id="horR" min="0.2" max="0.75" step="0.01" style="width:120px"></div>
-  <div class="row"><div>4. Mép capô / taplo (vạch cam trên hình)<small>Kéo tới chỗ mặt đường bắt đầu bị capô che</small></div><input type="range" id="hoodR" min="0.3" max="1" step="0.01" style="width:120px"></div>
+  <div class="row"><div>4. Mép capô / taplo (vạch cam trên hình)<small>Kéo tới chỗ mặt đường bắt đầu bị capô che<br><a href="#" onclick="posGuide(1);return false" style="color:#2ec4b6">Xem hướng dẫn đặt điện thoại</a></small></div><input type="range" id="hoodR" min="0.3" max="1" step="0.01" style="width:120px"></div>
   <div class="row"><div>Đặt lại các chỉnh về mặc định</div><button class="btn g" id="resetBtn">Đặt lại</button></div>
   <div id="info"></div>
 </div></div>
@@ -514,11 +514,36 @@ body.dim #flash{z-index:32}
     wakeOn();
     loadModel();
     S.hist = []; S.lead = null; S.lanes = { L: null, R: null }; S.lsm = null; S.lcf = null; S.ptrk = []; S.vtrk = []; S.qBad = 0; S.blurOn = false;
-    S.sv = []; S.ovV = []; S.ovE = []; S.kzV = []; S.tnV = []; S.kzN = 0; S.sDbg = { ring: 0, ok: 0, notSpeed: 0 }; S.cal = []; S.calStop = 0; S.stillT = 0; S.tlRed = 0; S.tlG = 0; S.tls = []; detLoop(); laneLoop(); drawLoop(); signLoop(); dimApply(); dashStart();
+    S.sv = []; S.ovV = []; S.ovE = []; S.kzV = []; S.tnV = []; S.kzN = 0; S.sDbg = { ring: 0, ok: 0, notSpeed: 0 }; S.cal = []; S.calStop = 0; S.stillT = 0; S.tlRed = 0; S.tlG = 0; S.tls = []; detLoop(); laneLoop(); drawLoop(); signLoop(); dimApply(); dashStart(); S.posHint = 0; posGuide();
     if (!localStorage.getItem('gofacam_hint')) {
       toast('Gắn điện thoại lên kính lái, camera sau nhìn thẳng ra đường', 5000);
       try { localStorage.setItem('gofacam_hint', '1'); } catch (e) {}
     }
+  }
+// hướng dẫn đặt điện thoại: hiện khi mở camera (5 lần đầu), chạm để tắt
+  function posGuide(force) {
+    var k = +(localStorage.getItem('gofacam_posg') || 0);
+    if (!force && k >= 5) return;
+    try { localStorage.setItem('gofacam_posg', String(k + 1)); } catch (e) {}
+    var o = $('posG'); if (o) o.remove();
+    o = document.createElement('div'); o.id = 'posG';
+    o.style.cssText = 'position:fixed;inset:0;z-index:39;background:rgba(0,0,0,.35);color:#fff;font-weight:600;font-size:15px';
+    o.innerHTML = '<div style="position:absolute;top:18%;left:0;right:0;text-align:center;text-shadow:0 1px 3px #000">Trời và biển báo ở phần trên</div>' +
+      '<div style="position:absolute;top:66%;left:4%;right:4%;border-top:3px dashed #ff9f1c"></div>' +
+      '<div style="position:absolute;top:calc(66% + 6px);left:0;right:0;text-align:center;color:#ff9f1c;text-shadow:0 1px 3px #000">Mép capô nên ở khoảng vạch này</div>' +
+      '<div style="position:absolute;bottom:16px;left:5%;right:5%;background:rgba(11,29,38,.95);border:1px solid #2ec4b6;border-radius:12px;padding:10px 12px;text-align:center;line-height:1.35">' +
+      'Đặt điện thoại dọc, giữa kính lái, camera sau nhìn thẳng ra đường. Ngẩng máy lên cho mép capô nằm ở vạch cam. Capô và taplô chiếm nửa màn hình thì camera khó thấy biển.' +
+      '<div style="margin-top:8px;color:#2ec4b6">Chạm để đóng</div></div>';
+    o.onclick = function () { o.remove(); };
+    document.body.appendChild(o);
+    setTimeout(function () { if (o.parentNode) o.remove(); }, 15000);
+  }
+  window.posGuide = posGuide;
+  // đang chạy mà capô chiếm quá nửa khung (máy chúc xuống) thì nhắc 1 lần
+  function posCheck() {
+    if (cfg.hood || vw() > vh() || !S.hoodA || S.hoodA.length < 5 || !S.hoodF) return;
+    if (!S.posHint && S.hoodF < 0.5) { S.posHint = 1; toast('Điện thoại đang chúc xuống, capô chiếm nửa màn hình. Ngẩng máy lên một chút để camera dễ thấy biển', 7000); if (cfg.voice) speak('Điện thoại đang chúc xuống, nên ngẩng máy lên một chút'); }
+    else if (S.posHint === 1 && S.hoodF >= 0.58) { S.posHint = 2; toast('Góc máy tốt rồi', 3000); }
   }
   function camStop(why) {
     if (why !== 'heat' && HEAT.timer) { clearTimeout(HEAT.timer); HEAT.timer = null; HEAT.off = false; }
@@ -1521,7 +1546,7 @@ body.dim #flash{z-index:32}
     sx.drawImage(fz, 0, 0, SW, SH);
     if ((S.hoodN = (S.hoodN || 0) + 1) % 8 === 1) {
       var hf = hoodScan(SH, S.sNight), ha = S.hoodA || (S.hoodA = []);
-      if (hf) { ha.push(hf); if (ha.length > 7) ha.shift(); S.hoodF = ha.slice().sort(function (a, b) { return a - b; })[ha.length >> 1]; }
+      if (hf) { ha.push(hf); if (ha.length > 7) ha.shift(); S.hoodF = ha.slice().sort(function (a, b) { return a - b; })[ha.length >> 1]; } posCheck();
     }
     var cut = cfg.hood || S.hoodF || 0.75;
     var yM = Math.floor(SH * Math.max(0.3, Math.min(0.75, cut - 0.01))), n = SW * yM;
@@ -1868,6 +1893,13 @@ body.dim #flash{z-index:32}
       else gap++;
     }
     if (yb >= 0) {
+// biển chữ cao (vd 'CHIỀU CAO AN TOÀN 4.7m'): xanh còn kéo dài xuống qua nhiều dòng chữ, cao hơn rộng -> không phải biển KDC
+      var yz = yb, gz = 0;
+      for (y = yb + 1; y < yM && y <= y0 + w * 1.6 && gz <= Math.max(3, h * 0.6); y++) {
+        nb = 0; for (x = a0; x < a1; x++) if (m[y * SW + x] === 1) nb++;
+        if (nb >= (a1 - a0) * 0.6) { yz = y; gz = 0; } else gz++;
+      }
+      if (w / (yz - y0 + 1) < 0.95) return -1;
       var h2 = yb - y0 + 1; q = w / h2;
       if (q >= 0.95 && q <= 4.2) { r = kdcCheck(d, m, x0, y0, w, h2, night); if (r) { S.kzH = h2; return r; } shp = 1; }
     }
