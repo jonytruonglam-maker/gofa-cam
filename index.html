@@ -229,7 +229,7 @@ body.dim #flash{z-index:32}
   var PQ = [], PLAST = {}, pbusy = false, PMAX = 40;
   function picKind(kind) {
     if (kind.slice(0, 3) === 'do-') return 'do';
-    if (kind === 'kdc-loai' || kind === 'gachcheo' || kind === 'vongdo') return kind;
+    if (kind === 'kdc-loai' || kind === 'kdc-trai' || kind === 'gachcheo' || kind === 'vongdo') return kind;
     if (kind.slice(0, 6) === 'tocdo-' && !OKSPD[+kind.slice(6)]) return 'tocdo-la';
     return '';
   }
@@ -522,21 +522,55 @@ body.dim #flash{z-index:32}
   }
 // hướng dẫn đặt điện thoại: hiện khi mở camera (5 lần đầu), chạm để tắt
   function posGuide(force) {
-    var k = +(localStorage.getItem('gofacam_posg') || 0);
-    if (!force && k >= 5) return;
-    try { localStorage.setItem('gofacam_posg', String(k + 1)); } catch (e) {}
+    var off = localStorage.getItem('gofacam_posg_off') === '1';
+    if ((!force && off) || Q.get('auto')) return;
     var o = $('posG'); if (o) o.remove();
     o = document.createElement('div'); o.id = 'posG';
-    o.style.cssText = 'position:fixed;inset:0;z-index:39;background:rgba(0,0,0,.35);color:#fff;font-weight:600;font-size:15px';
-    o.innerHTML = '<div style="position:absolute;top:18%;left:0;right:0;text-align:center;text-shadow:0 1px 3px #000">Trời và biển báo ở phần trên</div>' +
-      '<div style="position:absolute;top:66%;left:4%;right:4%;border-top:3px dashed #ff9f1c"></div>' +
-      '<div style="position:absolute;top:calc(66% + 6px);left:0;right:0;text-align:center;color:#ff9f1c;text-shadow:0 1px 3px #000">Mép capô nên ở khoảng vạch này</div>' +
-      '<div style="position:absolute;bottom:16px;left:5%;right:5%;background:rgba(11,29,38,.95);border:1px solid #2ec4b6;border-radius:12px;padding:10px 12px;text-align:center;line-height:1.35">' +
-      'Đặt điện thoại dọc, giữa kính lái, camera sau nhìn thẳng ra đường. Ngẩng máy lên cho mép capô nằm ở vạch cam. Capô và taplô chiếm nửa màn hình thì camera khó thấy biển.' +
-      '<div style="margin-top:8px;color:#2ec4b6">Chạm để đóng</div></div>';
-    o.onclick = function () { o.remove(); };
+    o.style.cssText = 'position:fixed;inset:0;z-index:39;background:rgba(5,14,18,.93);color:#fff;font:600 15px system-ui,Roboto,Arial;display:flex;flex-direction:column;align-items:center;padding:12px 14px;box-sizing:border-box;overflow:auto';
+    o.innerHTML = '<div style="font-size:19px;font-weight:800;color:#2ec4b6;margin:4px 0 8px">Đặt điện thoại cho camera</div>' +
+      '<canvas id="posCv" style="width:min(58vw,280px);border-radius:10px;border:2px solid #2ec4b6;background:#000"></canvas>' +
+      '<div id="posSt" style="margin:8px 0 6px;font-size:17px;font-weight:800;text-align:center;min-height:24px">Đang xem góc máy…</div>' +
+      '<ol style="margin:0 0 10px;padding-left:22px;line-height:1.45;font-size:15px;max-width:440px">' +
+      '<li>Kẹp điện thoại dọc, giữa kính lái, ngay dưới gương chiếu hậu.</li>' +
+      '<li>Camera sau nhìn thẳng ra đường, máy không nghiêng trái hay phải.</li>' +
+      '<li>Ngẩng hoặc chúc máy cho mép capô nằm ngay vạch cam. Trời và biển báo phải ở nửa trên hình.</li></ol>' +
+      '<div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center">' +
+      '<button id="posOk" style="min-height:52px;padding:0 24px;border-radius:26px;border:0;background:#2ec4b6;color:#06302c;font:800 17px system-ui,Roboto,Arial">Đã đặt xong</button>' +
+      '<button id="posOff" style="min-height:52px;padding:0 16px;border-radius:26px;border:1px solid #5b6b70;background:transparent;color:#cfd8dc;font:700 14px system-ui,Roboto,Arial">' + (off ? 'Hiện lại mỗi lần mở' : 'Không hiện lúc mở nữa') + '</button></div>';
     document.body.appendChild(o);
-    setTimeout(function () { if (o.parentNode) o.remove(); }, 15000);
+    var good = 0, t0 = Date.now(), tm = setInterval(tick, 400);
+    function close() { clearInterval(tm); if (o.parentNode) o.remove(); }
+    $('posOk').onclick = close;
+    $('posOff').onclick = function () {
+      try { if (off) localStorage.removeItem('gofacam_posg_off'); else localStorage.setItem('gofacam_posg_off', '1'); } catch (e) {}
+      toast(off ? 'Hướng dẫn sẽ hiện mỗi lần mở camera' : 'Đã tắt. Xem lại ở Cài đặt camera, dòng Mép capô', 3500); close();
+    };
+    function tick() {
+      if (!o.parentNode) { clearInterval(tm); return; }
+      if (Date.now() - t0 > 90000) { close(); return; }
+      var cv = $('posCv'), st = $('posSt'), W = vw(), H = vh(); if (!cv || !st || !W || !H || !S.el) return;
+      var cw = 280, ch = Math.round(cw * H / W); if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
+      var x = cv.getContext('2d'); try { x.drawImage(S.el, 0, 0, cw, ch); } catch (e) { return; }
+      // đo mép capô ngay cả khi xe đang đứng yên
+      var hf = 0, SH = Math.round(SW * H / W);
+      try { if (sc.width !== SW || sc.height !== SH) { sc.width = SW; sc.height = SH; } sx.drawImage(S.el, 0, 0, SW, SH); hf = hoodScan(SH, S.sNight); } catch (e) {}
+      var T = 0.66;
+      x.fillStyle = 'rgba(46,196,182,.18)'; x.fillRect(0, 0, cw, ch * 0.45);
+      x.font = '700 13px system-ui,Roboto,Arial'; x.textAlign = 'center'; x.shadowColor = '#000'; x.shadowBlur = 4;
+      x.fillStyle = '#fff'; x.fillText('Trời và biển báo', cw / 2, 18);
+      x.setLineDash([10, 7]); x.lineWidth = 3; x.strokeStyle = '#ff9f1c'; x.beginPath(); x.moveTo(0, ch * T); x.lineTo(cw, ch * T); x.stroke(); x.setLineDash([]);
+      x.fillStyle = '#ff9f1c'; x.fillText('Mép capô nên ở đây', cw / 2, ch * T - 7);
+      if (hf) { x.lineWidth = 2; x.strokeStyle = '#fff'; x.beginPath(); x.moveTo(0, ch * hf); x.lineTo(cw, ch * hf); x.stroke(); x.fillStyle = '#fff'; x.fillText('Mép capô bây giờ', cw / 2, Math.min(ch - 4, ch * hf + 16)); }
+      x.shadowBlur = 0;
+      var msg, col = '#ff9f1c';
+      if (W > H) { msg = 'Nên xoay điện thoại dọc'; good = 0; }
+      else if (!hf) { msg = 'Chưa thấy mép capô: chúc máy xuống một chút'; good = 0; }
+      else if (hf < 0.56) { msg = '⬆ Máy đang chúc xuống: ngẩng lên một chút'; good = 0; }
+      else if (hf > 0.86) { msg = '⬇ Máy ngẩng cao quá: chúc xuống một chút'; good = 0; }
+      else { msg = '✔ Góc máy tốt'; col = '#2ec4b6'; good++; }
+      st.textContent = msg; st.style.color = col;
+      if (good >= 10 && !force) { close(); toast('Góc máy tốt ✔', 2500); }
+    }
   }
   window.posGuide = posGuide;
   // đang chạy mà capô chiếm quá nửa khung (máy chúc xuống) thì nhắc 1 lần
@@ -1885,7 +1919,21 @@ body.dim #flash{z-index:32}
   }
   function kdcBox(d, m, x0, y0, w, h, y1, yM, night) {
     var a0 = Math.round(x0 + w * 0.15), a1 = Math.round(x0 + w * 0.85), gap = 0, yb = -1, y, x, nb, r, q, shp = 0;
-    S.kzH = h;
+    S.kzH = h; S.kzY = null;
+    // chỉ bắt được dải xanh đáy (dãy nhà trắng gần kín bề ngang nên viền xanh hai bên đứt): dò lên tìm dải xanh trên rồi xét cả biển
+    if (w / h >= 2.2) {
+      var gu = 0, yt = -1;
+      for (y = y0 - 1; y >= 0 && y >= y0 - w; y--) {
+        nb = 0; for (x = a0; x < a1; x++) if (m[y * SW + x] === 1) nb++;
+        if (nb >= (a1 - a0) * 0.6) { if (gu) yt = y; }
+        else if (yt >= 0) break;
+        else gu++;
+      }
+      if (yt >= 0 && gu >= Math.max(2, h * 0.8)) {
+        var hu = y1 - yt + 1; q = w / hu;
+        if (q >= 0.95 && q <= 2.4) { r = kdcCheck(d, m, x0, yt, w, hu, night); if (r) { S.kzH = hu; S.kzY = yt; return r; } shp = 1; }
+      }
+    }
     for (y = y1 + 1; y < yM && y <= y1 + w; y++) {
       nb = 0; for (x = a0; x < a1; x++) if (m[y * SW + x] === 1) nb++;
       if (nb >= (a1 - a0) * 0.6) { if (gap) yb = y; }
@@ -1966,9 +2014,11 @@ body.dim #flash{z-index:32}
       }
       if (cc >= cand.length) continue;
       hit = kdcBox(d, m, x0, y0, w, h, y1, yM, night);
+      // biển bên trái đường (thường ở ngã ba, ngã tư, dành cho đường khác): không tính
+      if (hit > 0) { var cxr = (x0 + w / 2) / SW - (cfg.cx != null ? cfg.cx : 0.5); if (cxr < -0.2 || cxr * SW / w < -1.5) hit = -2; }
       if (hit > 0) S.kzB = { w: w / SW, cx: (x0 + w / 2) / SW, t: now };
       var kH = SW * vh() / vw();
-      if (hit) snap(hit === 2 ? 'kdc-het' : hit > 0 ? 'kdc-vao' : 'kdc-loai', { x: x0 / SW, y: y0 / kH, w: w / SW, h: (S.kzH || h) / kH });
+      if (hit) snap(hit === 2 ? 'kdc-het' : hit === -2 ? 'kdc-trai' : hit > 0 ? 'kdc-vao' : 'kdc-loai', { x: x0 / SW, y: (S.kzY != null ? S.kzY : y0) / kH, w: w / SW, h: (S.kzH || h) / kH });
       if (hit < 0) hit = 0;
     }
     }
