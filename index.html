@@ -533,7 +533,7 @@ body.dim #flash{z-index:32}
       '<ol style="margin:0 0 10px;padding-left:22px;line-height:1.45;font-size:15px;max-width:440px">' +
       '<li>Kẹp điện thoại dọc, giữa kính lái, ngay dưới gương chiếu hậu.</li>' +
       '<li>Camera sau nhìn thẳng ra đường, máy không nghiêng trái hay phải.</li>' +
-      '<li>Ngẩng hoặc chúc máy cho mép capô nằm ngay vạch cam. Trời và biển báo phải ở nửa trên hình.</li></ol>' +
+      '<li>Ngẩng hoặc chúc máy cho mép capô nằm giữa hai vạch cam. Phía trên phải thấy rõ mặt đường và lề đường, nơi cắm biển.</li></ol>' +
       '<div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center">' +
       '<button id="posOk" style="min-height:52px;padding:0 24px;border-radius:26px;border:0;background:#2ec4b6;color:#06302c;font:800 17px system-ui,Roboto,Arial">Đã đặt xong</button>' +
       '<button id="posOff" style="min-height:52px;padding:0 16px;border-radius:26px;border:1px solid #5b6b70;background:transparent;color:#cfd8dc;font:700 14px system-ui,Roboto,Arial">' + (off ? 'Hiện lại mỗi lần mở' : 'Không hiện lúc mở nữa') + '</button></div>';
@@ -554,30 +554,50 @@ body.dim #flash{z-index:32}
       // đo mép capô ngay cả khi xe đang đứng yên
       var hf = 0, SH = Math.round(SW * H / W);
       try { if (sc.width !== SW || sc.height !== SH) { sc.width = SW; sc.height = SH; } sx.drawImage(S.el, 0, 0, SW, SH); hf = hoodScan(SH, S.sNight); } catch (e) {}
-      var T = 0.66;
-      x.fillStyle = 'rgba(46,196,182,.18)'; x.fillRect(0, 0, cw, ch * 0.45);
+      var T1 = 0.36, T2 = 0.82, lk = null; try { lk = posLook(SH); } catch (e) {}
+      x.fillStyle = 'rgba(255,159,28,.13)'; x.fillRect(0, ch * T1, cw, ch * (T2 - T1));
       x.font = '700 13px system-ui,Roboto,Arial'; x.textAlign = 'center'; x.shadowColor = '#000'; x.shadowBlur = 4;
-      x.fillStyle = '#fff'; x.fillText('Trời và biển báo', cw / 2, 18);
-      x.setLineDash([10, 7]); x.lineWidth = 3; x.strokeStyle = '#ff9f1c'; x.beginPath(); x.moveTo(0, ch * T); x.lineTo(cw, ch * T); x.stroke(); x.setLineDash([]);
-      x.fillStyle = '#ff9f1c'; x.fillText('Mép capô nên ở đây', cw / 2, ch * T - 7);
+      x.fillStyle = '#fff'; x.fillText('Mặt đường và biển báo', cw / 2, 18);
+      x.setLineDash([10, 7]); x.lineWidth = 3; x.strokeStyle = '#ff9f1c'; x.beginPath(); x.moveTo(0, ch * T1); x.lineTo(cw, ch * T1); x.moveTo(0, ch * T2); x.lineTo(cw, ch * T2); x.stroke(); x.setLineDash([]);
+      x.fillStyle = '#ff9f1c'; x.fillText('Mép capô nằm giữa hai vạch', cw / 2, ch * T1 - 7);
       if (hf) { x.lineWidth = 2; x.strokeStyle = '#fff'; x.beginPath(); x.moveTo(0, ch * hf); x.lineTo(cw, ch * hf); x.stroke(); x.fillStyle = '#fff'; x.fillText('Mép capô bây giờ', cw / 2, Math.min(ch - 4, ch * hf + 16)); }
       x.shadowBlur = 0;
-      var msg, col = '#ff9f1c';
-      if (W > H) { msg = 'Nên xoay điện thoại dọc'; good = 0; }
-      else if (!hf) { msg = 'Chưa thấy mép capô: chúc máy xuống một chút'; good = 0; }
-      else if (hf < 0.56) { msg = '⬆ Máy đang chúc xuống: ngẩng lên một chút'; good = 0; }
-      else if (hf > 0.86) { msg = '⬇ Máy ngẩng cao quá: chúc xuống một chút'; good = 0; }
-      else { msg = '✔ Góc máy tốt'; col = '#2ec4b6'; good++; }
+      var pm = posMsg(W, H, hf, lk), msg = pm[1], col = '#ff9f1c';
+      if (pm[0] === 'tot') { col = '#2ec4b6'; good++; } else if (pm[0] === 'chua') { col = '#cfd8dc'; good = 0; } else good = 0;
       st.textContent = msg; st.style.color = col;
       if (good >= 10 && !force) { close(); toast('Góc máy tốt ✔', 2500); }
     }
+  }
+  function posLook(SH) {
+    // đo phần trời sáng ở 40% trên và phần taplo tối ở 25% dưới, để biết máy ngẩng hay chúc khi chưa thấy mép capô
+    var d = sx.getImageData(0, 0, SW, SH).data, top = Math.floor(SH * 0.4), bot = Math.floor(SH * 0.75), sky = 0, nt = 0, dash = 0, nb = 0, x, y, q, r, g, b, mx, mn, l;
+    for (y = 0; y < SH; y += 3) {
+      if (y >= top && y < bot) continue;
+      for (x = 0; x < SW; x += 3) {
+        q = (y * SW + x) * 4; r = d[q]; g = d[q + 1]; b = d[q + 2]; mx = Math.max(r, g, b); mn = Math.min(r, g, b); l = 0.3 * r + 0.59 * g + 0.11 * b;
+        if (y < top) { nt++; if (l > 165 && b >= r - 8) sky++; }
+        else { nb++; if (l < 125 && mx - mn < 45) dash++; }
+      }
+    }
+    return { sky: nt ? sky / nt : 0, dash: nb ? dash / nb : 0 };
+  }
+  function posMsg(W, H, hf, lk) {
+    if (W > H) return ['doc', 'Nên xoay điện thoại dọc'];
+    if (hf) {
+      if (hf < 0.36) return ['ngang', '⬆ Taplo chiếm gần hết hình: ngẩng máy lên một chút'];
+      if (hf > 0.82) return ['chuc', '⬇ Máy ngẩng cao quá: chúc xuống một chút'];
+      return ['tot', '✔ Góc máy tốt'];
+    }
+    if (lk && lk.sky >= 0.45) return ['chuc', '⬇ Máy đang ngẩng lên trời: chúc xuống cho thấy mặt đường'];
+    if (lk && lk.dash >= 0.6 && lk.sky < 0.2) return ['ngang', '⬆ Máy đang nhìn xuống taplo: ngẩng lên một chút'];
+    return ['chua', 'Chưa thấy mép capô. Thấy rõ mặt đường ở nửa trên hình là được'];
   }
   window.posGuide = posGuide;
   // đang chạy mà capô chiếm quá nửa khung (máy chúc xuống) thì nhắc 1 lần
   function posCheck() {
     if (cfg.hood || vw() > vh() || !S.hoodA || S.hoodA.length < 5 || !S.hoodF) return;
-    if (!S.posHint && S.hoodF < 0.5) { S.posHint = 1; toast('Điện thoại đang chúc xuống, capô chiếm nửa màn hình. Ngẩng máy lên một chút để camera dễ thấy biển', 7000); if (cfg.voice) speak('Điện thoại đang chúc xuống, nên ngẩng máy lên một chút'); }
-    else if (S.posHint === 1 && S.hoodF >= 0.58) { S.posHint = 2; toast('Góc máy tốt rồi', 3000); }
+    if (!S.posHint && S.hoodF < 0.34) { S.posHint = 1; toast('Điện thoại đang chúc xuống, capô chiếm nửa màn hình. Ngẩng máy lên một chút để camera dễ thấy biển', 7000); if (cfg.voice) speak('Điện thoại đang chúc xuống, nên ngẩng máy lên một chút'); }
+    else if (S.posHint === 1 && S.hoodF >= 0.4) { S.posHint = 2; toast('Góc máy tốt rồi', 3000); }
   }
   function camStop(why) {
     if (why !== 'heat' && HEAT.timer) { clearTimeout(HEAT.timer); HEAT.timer = null; HEAT.off = false; }
