@@ -2118,6 +2118,13 @@ body.dim #flash{z-index:32}
     var bs = 0, bc = 0;
     for (y = ya; y < yb; y++) for (x = xa; x < xb; x++) { k = y * SW + x; if (!mask[k]) { L = lum(d, k * 4); if (L > (night ? 60 : 120)) { bs += L; bc++; } } }
     if (bc < 4) return false;
+    // biển tam giác (cảnh báo trẻ em, người đi bộ...): gần đỉnh phần đỏ rất hẹp, biển tròn P.125 thì đã rộng
+    var tw = 0, tn = 0;
+    for (y = Math.round(y0 + h * 0.12); y <= Math.round(y0 + h * 0.22); y++) {
+      var ta = -1, tb = -1; for (x = x0; x < x0 + w; x++) if (mask[y * SW + x]) { if (ta < 0) ta = x; tb = x; }
+      if (ta >= 0) { tw += (tb - ta + 1) / w; tn++; }
+    }
+    if (tn && tw / tn < 0.45) return false;
     var dk = bs / bc * 0.6, lT = 0, lR = 0, lD = 0, rT = 0, rR = 0, rD = 0;
     for (y = ya; y < yb; y++) for (x = xa; x < xb; x++) {
       k = y * SW + x; L = lum(d, k * 4);
