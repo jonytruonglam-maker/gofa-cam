@@ -1543,8 +1543,10 @@ body.dim #flash{z-index:32}
     if (best.v < 0 && best.s > 0.4) { S.sDbg.notSpeed++; return -1; }
     if (gb.v < 0 && gb.s > 0.45 && gb.s - gs > 0.05) { S.sDbg.notSpeed++; return -1; }
     // 2 cách so mẫu: nhị phân (chữ rõ) và độ tối xám (biển nhỏ, chữ mờ); 2 cách nói 2 số khác nhau thì bỏ
-    var bOk = best.v > 0 && best.s > 0.45 && best.s - sec > 0.04, gOk = gb.v > 0 && gb.s > 0.45 && gb.s - gs > 0.05;
+    var bOk = best.v > 0 && best.s > 0.45 && best.s - sec > 0.04, gOk = gb.v > 0 && gb.s > 0.45 && gb.s - gs > (bOk ? 0.05 : 0.1);
     if (bOk && gOk && best.v !== gb.v) return 0;
+    // so mẫu nhị phân yếu nhưng nghiêng về số khác (vd 60 xa, mờ bị xám đọc thành 40): chưa chắc, bỏ khung này
+    if (!bOk && gOk && best.v > 0 && best.v !== gb.v && best.s > 0.15) return 0;
     var v = gOk ? gb.v : bOk ? best.v : 0;
     // rất chắc (cả 2 cách cùng số, điểm cao): 1 lần thấy là đủ
     if (v && bOk && gOk && gb.s > 0.65 && gb.s - gs > 0.12) readDigits.c = 1;
@@ -2225,7 +2227,7 @@ body.dim #flash{z-index:32}
     var SB = S.sBox; postAll($('gofa').contentWindow, signMsg({ gofaSign: v }, SB && SB.v === v ? { w: SB.w, cx: SB.x + SB.w / 2, t: SB.t } : null, 0.7, now), 3);
     var el = $('sgn');
     if (!el) { el = document.createElement('div'); el.id = 'sgn'; el.style.cssText = 'order:1;width:60px;height:60px;border-radius:50%;border:7px solid #e63946;background:#fff;color:#000;font:800 25px system-ui,Arial;letter-spacing:-1px;display:flex;align-items:center;justify-content:center;box-sizing:border-box;box-shadow:0 2px 6px rgba(0,0,0,.5)'; sgBar().appendChild(el); }
-    el.textContent = v; el.style.display = ''; sgPos();
+    el.textContent = v; el.style.display = 'flex'; sgPos();
     if (isNew) { if (cfg.voice) speak('Biển tốc độ ' + v); toast('Biển tốc độ ' + v + ' km/h', 2500); }
   }
 
