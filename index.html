@@ -139,7 +139,14 @@ body.dim #flash{z-index:32}
   <div class="row"><div>Ghi vòng như camera hành trình<small>Luôn giữ 3 phút gần nhất trong bộ nhớ tạm, không ghi ra máy. Chỉ lưu khi bấm nút 💾 Lưu cạnh nút 📷, hoặc khi phanh gấp / va chạm. Chỉ ghi khi đang mở app và bật camera. Có làm máy ấm thêm chút</small></div><input type="checkbox" class="sw" data-k="dash"></div>
   <div class="row"><div>Tự lưu khi phanh gấp / va chạm<small>Dùng cảm biến rung của máy và tốc độ GPS</small></div><input type="checkbox" class="sw" data-k="dashG"></div>
   <div class="row"><div>Bộ nhớ tối đa cho video hành trình<small>Đầy thì tự xoá đoạn cũ nhất</small></div><select data-k="dashCap"><option value="512">0,5 GB</option><option value="1024">1 GB</option><option value="2048">2 GB</option></select></div>
-  <div class="row"><div>☁ Đẩy video hành trình lên Google Drive<small>Chỉ đẩy khi có Wi-Fi, lên xong tự xoá trên máy. Thư mục "GOFA – Video lỗi / Camera hành trình"</small></div><input type="checkbox" class="sw" data-k="dashUp"></div>
+  <div class="row"><div>☁ Đẩy video hành trình lên Google Drive<small>Chỉ đẩy khi có Wi-Fi, lên xong tự xoá trên máy. Gửi vào Drive chọn ở mục dưới</small></div><input type="checkbox" class="sw" data-k="dashUp"></div>
+  <div class="row"><div>📁 Lưu video vào Drive nào<small id="drvInfo"></small></div><select id="drvSel" style="max-width:46%"></select></div>
+  <div id="drvAdd" style="display:none;padding:4px 0 10px">
+    <small style="display:block;opacity:.8;margin-bottom:6px">Dán mã nối lấy từ trang đã cài ở tài khoản Google kia. Mã chỉ lưu trên máy này</small>
+    <textarea id="drvCode" rows="3" autocomplete="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec#…" style="width:100%;box-sizing:border-box;border-radius:8px;padding:8px;font-size:14px"></textarea>
+    <div style="display:flex;gap:8px;margin-top:6px"><button class="btn" id="drvOk" style="min-height:48px;flex:1">Nối Drive này</button><button class="btn g" id="drvNo" style="min-height:48px">Thôi</button></div>
+  </div>
+  <div id="drvBar" style="display:none;gap:8px;padding:2px 0 10px"><button class="btn g" id="drvTest" style="min-height:48px;flex:1">Kiểm tra nối</button><button class="btn g" id="drvDel" style="min-height:48px;flex:1">Bỏ Drive này</button></div>
   <div class="row"><div>Đã lưu: <b id="dashN">…</b><small id="dashNet"></small></div><button class="btn g" id="dashView">Xem</button></div>
   <h4>Biển tốc độ</h4>
   <div class="row"><div>Đọc biển giới hạn tốc độ<small>Số đọc được đưa vào vòng tốc độ của GOFA</small></div><input type="checkbox" class="sw" data-k="sign"></div>
@@ -3086,14 +3093,80 @@ body.dim #flash{z-index:32}
     }).catch(function () { el.textContent = '?'; });
     $('dashNet').textContent = (cfg.dash ? (DASH.rec ? '🔴 Đang ghi vòng' : 'Bật camera 📷 là ghi') : 'Đang tắt') + ' · Mạng: ' + (wifiStrict() ? 'Wi-Fi' : navigator.connection && navigator.connection.type ? '4G/5G' : 'chưa rõ (chỉ đẩy khi máy báo Wi-Fi)');
   }
+  // ---------- 📁 Chọn Drive lưu video hành trình ----------
+  // Mặc định: Drive của app (qua GOFA). Drive khác: gọi thẳng đoạn mã nhận video cài ở tài khoản Google đó. Mã nối chỉ nằm trong localStorage của máy
+  var DRV = { sel: '', list: [] };
+  try { var d0 = JSON.parse(localStorage.getItem('gofacam_drv') || 'null'); if (d0 && Array.isArray(d0.list)) DRV = { sel: d0.sel || '', list: d0.list }; } catch (e) {}
+  function drvSave() { try { localStorage.setItem('gofacam_drv', JSON.stringify(DRV)); return true; } catch (e) { return false; } }
+  function drvCur() { return DRV.list.filter(function (d) { return d.id === DRV.sel; })[0] || null; }
+  function drvParse(t) {
+    var m = /^(https:\/\/script\.google\.com\/(?:a\/macros\/[\w.-]+|macros)\/s\/([\w-]{20,})\/exec)#(\w{32,80})$/.exec(String(t || '').replace(/\s+/g, ''));
+    return m ? { id: m[2], u: m[1], k: m[3] } : null;
+  }
+  function drvCall(d, fn, o) {
+    if (!d) return gofaCall(fn, o);
+    var ac = window.AbortController ? new AbortController() : null, t = setTimeout(function () { if (ac) ac.abort(); }, 60000);
+    return fetch(d.u, { method: 'POST', credentials: 'omit', signal: ac ? ac.signal : undefined, body: JSON.stringify({ k: d.k, fn: fn, o: o || {} }) })
+      .then(function (r) { return r.text(); }, function () { throw new Error('Không gọi được Drive ' + d.n); })
+      .then(function (s) {
+        var j = null; try { j = JSON.parse(s); } catch (e) {}
+        if (!j) throw new Error('Drive ' + d.n + ' trả lời lạ, xem lại phần cài đặt bên đó');
+        if (!j.ok) throw new Error(j.err || 'Drive ' + d.n + ' báo lỗi');
+        return j.data;
+      }).finally(function () { clearTimeout(t); });
+  }
+  function drvUi(msg) {
+    var s = $('drvSel'), d = drvCur(); s.innerHTML = '';
+    [['', 'Drive của app']].concat(DRV.list.map(function (x) { return [x.id, x.n]; }), [['+', '＋ Thêm Drive khác…']]).forEach(function (a) {
+      var o = document.createElement('option'); o.value = a[0]; o.textContent = a[1]; s.appendChild(o);
+    });
+    s.value = d ? d.id : '';
+    $('drvAdd').style.display = 'none'; $('drvBar').style.display = d ? 'flex' : 'none';
+    $('drvDel').textContent = 'Bỏ Drive này'; delete $('drvDel').dataset.sure;
+    $('drvInfo').textContent = msg || (d ? 'Thư mục "' + (d.dir || '') + '"' + (d.free != null ? ' · còn trống ' + (d.free / 1073741824).toFixed(1).replace('.', ',') + ' GB lúc ' + d.at : '') : 'Thư mục "GOFA – Video lỗi / Camera hành trình"');
+  }
+  function drvInfo(d, i) { d.n = i.mail || 'Drive khác'; d.dir = i.dir; d.free = i.free; d.at = new Date().toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' }); }
+  // Đổi Drive thì các đoạn đang báo lỗi được thử gửi lại ngay
+  function drvRetry() { vAll().then(function (L) { L.forEach(function (x) { if (x.kind === 'dash') delete UPS.err[x.id]; }); DASH.errT = 0; dashUp(); }).catch(function () {}); }
+  $('drvSel').onchange = function () {
+    if (this.value === '+') { $('drvBar').style.display = 'none'; $('drvAdd').style.display = 'block'; $('drvCode').value = ''; return; }
+    DRV.sel = this.value; drvSave(); drvUi(); drvRetry();
+    toast('📁 Video sẽ lưu vào ' + (drvCur() ? drvCur().n : 'Drive của app'), 3000);
+  };
+  $('drvNo').onclick = function () { $('drvCode').value = ''; drvUi(); };
+  $('drvOk').onclick = function () {
+    var d = drvParse($('drvCode').value), b = this;
+    if (!d) { toast('Mã nối chưa đủ, anh chép lại cả dòng', 4000); return; }
+    d.n = 'mới'; b.disabled = true; b.textContent = 'Đang nối…';
+    drvCall(d, 'ping').then(function (i) {
+      drvInfo(d, i); DRV.list = DRV.list.filter(function (x) { return x.id !== d.id; }).concat([d]); DRV.sel = d.id;
+      if (!drvSave()) throw new Error('Máy không lưu được mã nối');
+      $('drvCode').value = ''; drvUi(); drvRetry(); toast('✔ Đã nối ' + d.n + ', video sẽ lưu vào đó', 4000);
+    }).catch(function (e) { toast('Chưa nối được: ' + String(e && e.message || e).slice(0, 160), 7000); })
+      .then(function () { b.disabled = false; b.textContent = 'Nối Drive này'; });
+  };
+  $('drvTest').onclick = function () {
+    var d = drvCur(); if (!d) return;
+    drvUi('Đang kiểm tra…');
+    drvCall(d, 'ping').then(function (i) { drvInfo(d, i); drvSave(); drvUi(); toast('✔ Nối tốt với ' + d.n, 3000); drvRetry(); })
+      .catch(function (e) { drvUi('⚠ ' + String(e && e.message || e).slice(0, 160)); });
+  };
+  $('drvDel').onclick = function () {
+    var d = drvCur(); if (!d) return;
+    if (!(this.dataset.sure && Date.now() - +this.dataset.sure < 5000)) { this.dataset.sure = Date.now(); this.textContent = 'Bấm lại để bỏ'; return; }
+    DRV.list = DRV.list.filter(function (x) { return x.id !== d.id; }); DRV.sel = ''; drvSave(); drvUi(); drvRetry();
+    toast('Đã bỏ, video lưu lại vào Drive của app', 3500);
+  };
+  drvUi();
   async function dashUpOne(x) {
+    var drv = drvCur();
     UPS.cur = x.id; UPS.pct = 0; delete UPS.err[x.id];
     if ($('lib').classList.contains('show')) upRow(x.id);
     var ok = false;
     try {
       var lf = logFile(x);
-      if (lf) await gofaCall('file', { dir: DASH_DIR, name: lf.name, type: 'text/csv', text: await lf.text() });
-      var r = await gofaCall('start', { dir: DASH_DIR, name: x.name, type: x.type || 'video/mp4', size: x.size, note: x.why || '', origin: location.origin });
+      if (lf) await drvCall(drv, 'file', { dir: DASH_DIR, name: lf.name, type: 'text/csv', text: await lf.text() });
+      var r = await drvCall(drv, 'start', { dir: DASH_DIR, name: x.name, type: x.type || 'video/mp4', size: x.size, note: x.why || '', origin: location.origin });
       await putVideo(r.url, x.blob, x.id);
       await vDel(x.id); ok = true;
     } catch (e) {
