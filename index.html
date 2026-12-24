@@ -22,7 +22,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
 #ov{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
 #hud{position:absolute;left:0;right:0;bottom:0;padding:10px 6px 3px;background:linear-gradient(transparent,rgba(0,0,0,.8));color:#fff;display:flex;justify-content:space-between;align-items:flex-end;pointer-events:none}
 #dist{font:800 26px system-ui,Roboto,Arial;line-height:1}
-#dist.l1{color:#7ef0c4}#dist.l2{color:#ffb347}#dist.l3{color:#ff5a66}
+#dist.l1{color:#8ccbff}#dist.l2{color:#ffb347}#dist.l3{color:#ff5a66}
 #sub{font-size:11px;text-align:right;opacity:.9;line-height:1.25}
 #tools{position:absolute;right:3px;top:3px;display:flex;gap:3px}
 #tools button{width:28px;height:28px;border-radius:8px;border:0;background:rgba(0,0,0,.55);color:#fff;font-size:15px;padding:0}
@@ -1293,6 +1293,7 @@ body.dim #flash{z-index:32}
     var g = drawGap();
     if (g > 66) setTimeout(function () { requestAnimationFrame(drawLoop); }, g - 10); else requestAnimationFrame(drawLoop);
     if (!ts || ts - lastDraw < (g > 66 ? g - 20 : 66)) return;
+    var dtD = Math.min(500, ts - lastDraw);
     lastDraw = ts;
     if (dimOn()) return;
     var W = vw(), H = vh(), cv = $('ov');
@@ -1314,35 +1315,23 @@ body.dim #flash{z-index:32}
       var hy = HOR() + 0.03, by2 = HOOD(), LL = S.lanes.L, RR = S.lanes.R, wbD = LL && RR ? xAt(RR, by2) - xAt(LL, by2) : 0;
       if (!(S.laneOk && wbD > 0.3 && wbD < 1.3 && xAt(RR, hy) - xAt(LL, hy) > 0)) { LL = null; RR = null; }
       x.beginPath();
-      if (LL && RR) { lanePath(x, LL, hy, by2, W, H, false); lanePath(x, RR, hy, by2, W, H, true); x.closePath(); x.fillStyle = 'rgba(46,230,170,.13)'; x.fill(); }
+      if (LL && RR) { lanePath(x, LL, hy, by2, W, H, false); lanePath(x, RR, hy, by2, W, H, true); x.closePath(); x.fillStyle = 'rgba(46,230,170,.13)'; if (!geoOn()) x.fill(); }
       else if (0) { var hw0 = 0.03 * W, hw1 = 0.23 * W; x.moveTo(cfg.cx * W - hw0, hy * H); x.lineTo(cfg.cx * W + hw0, hy * H); x.lineTo(cfg.cx * W + hw1, by2 * H); x.lineTo(cfg.cx * W - hw1, by2 * H); x.closePath(); x.setLineDash([lw * 3, lw * 3]); x.strokeStyle = 'rgba(255,255,255,.35)'; x.lineWidth = lw; x.stroke(); x.setLineDash([]); }
       ['L', 'R'].forEach(function (k) {
         var Ln = S.lanes[k];
         if (!Ln || !LL || !RR) return;
         var bad = S.ldNow && ((k === 'L' && S.ldNow < 0) || (k === 'R' && S.ldNow > 0));
-        x.strokeStyle = bad ? '#ff3b4a' : 'rgba(46,230,170,.9)'; x.lineWidth = lw * 2.2;
+        x.strokeStyle = bad ? '#ff3b4a' : geoOn() ? 'rgba(255,255,255,.6)' : 'rgba(46,230,170,.9)'; x.lineWidth = lw * (geoOn() && !bad ? 1.2 : 2.2); x.lineCap = 'round';
         var ya = HOR() + 0.03;
         x.beginPath(); lanePath(x, Ln, ya, HOOD(), W, H, false); x.stroke();
       });
       if (S.sBox && Date.now() - S.sBox.t < 800) { x.strokeStyle = '#ffd23f'; x.lineWidth = lw * 2; x.strokeRect(S.sBox.x * W, S.sBox.y * H, S.sBox.w * W, S.sBox.h * H); }
       x.font = '700 ' + Math.round(lw * 9) + 'px system-ui,Arial';
-      if (geoOn()) egoDraw(x, W, H, lw);
+      egoCol(dtD);
+      if (geoOn()) egoDraw(x, W, H, dtD); else S.eg = null;
       // chỉ vẽ xe đang bám (và người đi bộ / xe đạp đang được báo)
-      var shown = S.lead ? [S.lead] : [];
-      if (S.pedBox && Date.now() - S.pedT < 1200 && S.pedBox !== S.lead) shown.push(S.pedBox);
-      for (var i = 0; i < shown.length; i++) {
-        var d = shown[i], isL = d === S.lead;
-        var col = !isL ? '#ffb347' : S.lvl === 3 ? '#ff3b4a' : S.lvl === 2 ? '#ffb347' : '#2ee6aa';
-        x.strokeStyle = col; x.lineWidth = lw * 2;
-        x.strokeRect(d.x * W, d.y * H, d.w * W, d.h * H);
-        if (isL) {
-          var t = Math.round(isL ? (d.dS || d.d) : d.d) + 'm';
-          x.fillStyle = 'rgba(0,0,0,.6)';
-          var tw = x.measureText(t).width;
-          x.fillRect(d.x * W, d.y * H - lw * 11, tw + lw * 3, lw * 11);
-          x.fillStyle = col; x.fillText(t, d.x * W + lw * 1.5, d.y * H - lw * 2.5);
-        }
-      }
+      if (S.lead) boxDraw(x, S.lead, W, H, lw, 'ebL', S.ec.c, dtD, Math.round(S.lead.dS || S.lead.d) + ' m'); else S.ebL = null;
+      if (S.pedBox && Date.now() - S.pedT < 1200 && S.pedBox !== S.lead) boxDraw(x, S.pedBox, W, H, lw, 'ebP', EGOC[2], dtD, ''); else S.ebP = null;
     }
     applyCrop(W, H);
     var L = S.lead, dist = $('dist');
@@ -1356,14 +1345,68 @@ body.dim #flash{z-index:32}
         ' · Làn: ' + Math.round(S.laneMs) + ' ms · Camera ' + W + '×' + H + ' · Hệ số ' + cfg.fNorm.toFixed(3) + ' · Biển: thấy ' + S.sDbg.ring + ' vòng đỏ, đọc ra số ' + S.sDbg.ok + ', bỏ biển tải/cao ' + S.sDbg.notSpeed;
     }
   }
-  function egoDraw(x, W, H, lw) {
-    var g = geoOn(), ya = g.hor + F0 * Math.max(W, H) / H * CAMH / 35, yb = g.hf, k = cfg.carW / 2 / CAMH * H / W, j, y, s;
-    x.strokeStyle = S.lvl === 3 ? '#ff3b4a' : S.lvl === 2 ? '#ffb347' : 'rgba(46,230,170,.85)'; x.lineWidth = lw * 1.4;
-    for (s = -1; s <= 1; s += 2) {
+  // ---------- Dải màu đường đi + khung xe đang bám (chỉ vẽ, không ảnh hưởng cảnh báo) ----------
+  var EGOC = { 1: [74, 168, 255], 2: [255, 160, 44], 3: [255, 48, 64] };   // thường / gần hoặc cắt vào / sắp đụng
+  function rgba(c, a) { return 'rgba(' + Math.round(c[0]) + ',' + Math.round(c[1]) + ',' + Math.round(c[2]) + ',' + a.toFixed(3) + ')'; }
+  // màu đổi dần, riêng lên mức đỏ thì đổi ngay
+  function egoCol(dt) {
+    var l = S.lead ? S.lvl || 1 : 1, to = EGOC[l] || EGOC[1], E = S.ec || (S.ec = { c: to.slice(), a: 0.5 }), f = l === 3 ? 1 : 1 - Math.exp(-dt / 160), j;
+    for (j = 0; j < 3; j++) E.c[j] += (to[j] - E.c[j]) * f;
+    E.a += ((l === 3 ? 0.68 : l === 2 ? 0.58 : 0.5) * (S.sNight ? 0.62 : 1) - E.a) * f;   // trời tối thì dịu lại cho khỏi chói
+  }
+  function egoDraw(x, W, H, dt) {
+    var g = geoOn(), N = 12, k = cfg.carW / 2 / CAMH * H / W, ya = g.hor + F0 * Math.max(W, H) / H * CAMH / 45, yb = g.hf, j, i, d, yq = ya, st = 0;
+    // dừng ở chân xe đang chắn đường, không phủ lên xe
+    for (i = 0; i < S.dets.length; i++) {
+      d = S.dets[i];
+      if (d.gh || d.opp || !(d.gap < 0) || !(d.by > ya) || d.by > yb) continue;
+      if (d.by > yq) { yq = d.by; st = 1; }
+    }
+    if (yq > yb - 0.03) yq = yb - 0.03;
+    var E = S.eg, f = 1 - Math.exp(-dt / 220);
+    if (!E) E = S.eg = { ya: yq, yb: yb, st: st, c: null };
+    E.ya += (yq - E.ya) * f; E.yb += (yb - E.yb) * f; E.st += (st - E.st) * f;
+    var c = [], ys = [];
+    for (j = 0; j <= N; j++) { ys.push(E.yb + (E.ya - E.yb) * j / N); c.push(egoX(ys[j])); }
+    if (!E.c) E.c = c; else for (j = 0; j <= N; j++) E.c[j] += (c[j] - E.c[j]) * f;
+    c = E.c;
+    // đậm ở đầu xe, mờ dần ra xa; chỗ dừng sau xe trước thì tắt nhẹ
+    var col = S.ec.c, top = S.ec.a, gr = function (m) {
+      var q = x.createLinearGradient(0, E.yb * H, 0, E.ya * H), e = 0.34 * E.st;
+      q.addColorStop(0, rgba(col, top * m * 0.55)); q.addColorStop(0.08, rgba(col, top * m)); q.addColorStop(0.55, rgba(col, top * m * (0.55 + 0.35 * E.st)));
+      q.addColorStop(0.82, rgba(col, top * m * (0.2 + 1.4 * e))); q.addColorStop(1, rgba(col, 0)); return q;
+    };
+    var side = function (s, w, first) {
+      for (var n = 0; n <= N; n++) { var q = s < 0 ? n : N - n, px = (c[q] + s * w * k * (ys[q] - g.hor)) * W; if (first && !n) x.moveTo(px, ys[q] * H); else x.lineTo(px, ys[q] * H); }
+    };
+    // năm lớp lồng nhau cho mép mềm
+    [[1.14, 0.12], [1.07, 0.2], [1, 0.3], [0.93, 0.32], [0.86, 0.32]].forEach(function (p) {
+      x.beginPath(); side(-1, p[0], true); side(1, p[0], false); x.closePath(); x.fillStyle = gr(p[1]); x.fill();
+    });
+  }
+  function rRect(x, l, t, w, h, r) {
+    r = Math.min(r, w / 2, h / 2); x.beginPath(); x.moveTo(l + r, t); x.arcTo(l + w, t, l + w, t + h, r); x.arcTo(l + w, t + h, l, t + h, r); x.arcTo(l, t + h, l, t, r); x.arcTo(l, t, l + w, t, r); x.closePath();
+  }
+  function boxDraw(x, d, W, H, lw, key, col, dt, txt) {
+    var B = S[key], f = 1 - Math.exp(-dt / 110);
+    if (!B || B.tk !== d.tk || Math.abs(B.x + B.w / 2 - d.x - d.w / 2) > d.w * 0.8) B = S[key] = { tk: d.tk, x: d.x, y: d.y, w: d.w, h: d.h };
+    B.x += (d.x - B.x) * f; B.y += (d.y - B.y) * f; B.w += (d.w - B.w) * f; B.h += (d.h - B.h) * f;
+    var l = B.x * W, t = B.y * H, w = B.w * W, h = B.h * H, r = Math.min(lw * 6, w * 0.28, h * 0.28), g = Math.min(w, h) * 0.24 + r * 0.3, i;
+    rRect(x, l, t, w, h, r); x.fillStyle = rgba(col, 0.1); x.fill();
+    x.lineCap = 'round'; x.lineJoin = 'round';
+    for (i = 0; i < 2; i++) {
+      x.strokeStyle = i ? rgba(col, 1) : 'rgba(0,0,0,.35)'; x.lineWidth = i ? lw * 1.7 : lw * 2.7;
       x.beginPath();
-      for (j = 0; j <= 10; j++) { y = yb + (ya - yb) * j / 10; var px = (egoX(y) + s * k * (y - g.hor)) * W; if (j) x.lineTo(px, y * H); else x.moveTo(px, y * H); }
+      x.moveTo(l, t + g); x.lineTo(l, t + r); x.arcTo(l, t, l + r, t, r); x.lineTo(l + g, t);
+      x.moveTo(l + w - g, t); x.lineTo(l + w - r, t); x.arcTo(l + w, t, l + w, t + r, r); x.lineTo(l + w, t + g);
+      x.moveTo(l + w, t + h - g); x.lineTo(l + w, t + h - r); x.arcTo(l + w, t + h, l + w - r, t + h, r); x.lineTo(l + w - g, t + h);
+      x.moveTo(l + g, t + h); x.lineTo(l + r, t + h); x.arcTo(l, t + h, l, t + h - r, r); x.lineTo(l, t + h - g);
       x.stroke();
     }
+    if (!txt) return;
+    var pw = x.measureText(txt).width + lw * 7, ph = lw * 12, pl = Math.max(lw, Math.min(W - pw - lw, l + w / 2 - pw / 2)), pt = Math.max(lw, t - ph - lw * 2.5);
+    rRect(x, pl, pt, pw, ph, ph / 2); x.fillStyle = rgba(col, 0.95); x.fill();
+    x.fillStyle = S.lvl === 3 ? '#fff' : '#0b1620'; x.fillText(txt, pl + lw * 3.5, pt + ph - lw * 2.9);
   }
   function applyCrop(W, H) {
     var cr = $('crop'), md = $('media'), bw = $('camBox').clientWidth, fh = bw * H / W;
