@@ -168,15 +168,11 @@ body.dim #flash{z-index:32}
   <div class="row"><div>Chỉ hiện phần mặt đường<small>Cắt bớt taplo cho khung gọn (mở bảng này sẽ hiện đủ hình để chỉnh)</small></div><input type="checkbox" class="sw" data-k="crop"></div>
   <div class="row"><div>Đọc bằng giọng nói</div><input type="checkbox" class="sw" data-k="voice"></div>
   <div class="row"><div>Tiếng bíp</div><input type="checkbox" class="sw" data-k="beep"></div>
-  <div class="row"><div>Vẽ khung xe và vạch làn</div><input type="checkbox" class="sw" data-k="draw"></div>
+  <div class="row"><div>Vẽ khung xe gần nhất</div><input type="checkbox" class="sw" data-k="draw"></div>
   <h4>Chỉnh cho đúng (làm 1 lần)</h4>
   <div class="row"><div>1. Khoảng cách: đậu sau 1 ô tô, cách đúng <input type="number" id="calD" value="10" min="3" max="40"> m<small>Xe đó phải có khung xanh trên hình</small></div><button class="btn" id="calBtn">Chỉnh</button></div>
-  <div class="row"><div>2. Giữa làn: khi đang chạy giữa làn, đường có vạch rõ<small>Dùng khi điện thoại gắn lệch sang một bên</small></div><button class="btn" id="cenBtn">Chỉnh</button></div>
-  <div class="row"><div>3. Đường chân trời (vạch vàng đứt trên hình)<small>Kéo cho trùng chỗ mặt đường xa nhất (để nguyên thì app tự dò)</small></div><input type="range" id="horR" min="0.2" max="0.75" step="0.01" style="width:120px"></div>
-  <div class="row"><div>4. Mép capô / taplo (vạch cam trên hình)<small>Kéo tới chỗ mặt đường bắt đầu bị capô che<br><a href="#" onclick="posGuide(1);return false" style="color:#2ec4b6">Xem hướng dẫn đặt điện thoại</a></small></div><input type="range" id="hoodR" min="0.3" max="1" step="0.01" style="width:120px"></div>
-  <div class="row"><div>5. Tự canh theo mép capô<small>App tự tìm mép trên capô để biết chân trời và hướng đường. Bật thì phần nhận xe không dùng vạch vàng, vạch cam ở trên</small></div><input type="checkbox" class="sw" data-k="ageo"></div>
-  <div class="row"><div>6. Bề ngang xe mình <b id="carWT"></b><small>Hai đường xanh trên hình là hai bên hông xe kéo dài ra phía trước. Xe nào chạm vào trong là xe cần báo</small></div><input type="range" id="carWR" min="1.4" max="2.4" step="0.05" style="width:120px"></div>
-  <div class="row"><div>7. Dời hai đường xanh sang trái / phải <b id="carOT"></b><small>Dùng khi điện thoại không gắn ngay giữa xe</small></div><input type="range" id="carOR" min="-0.7" max="0.7" step="0.05" style="width:120px"></div>
+  <div class="row"><div>2. Giữa làn: khi đang chạy giữa làn, đường có vạch rõ<small>Chỉ dùng cho báo lấn làn, khi điện thoại gắn lệch sang một bên</small></div><button class="btn" id="cenBtn">Chỉnh</button></div>
+  <div class="row"><div>Hướng dẫn đặt điện thoại</div><button class="btn g" onclick="posGuide(1)">Xem</button></div>
   <div class="row"><div>Đặt lại các chỉnh về mặc định</div><button class="btn g" id="resetBtn">Đặt lại</button></div>
   <div id="info"></div>
 </div></div>
@@ -330,12 +326,14 @@ body.dim #flash{z-index:32}
   function $(id) { return document.getElementById(id); }
 
   // ---------- Cài đặt ----------
-  var DEF = { heat: 1, up: 1, upWifi: 1, fcw: 1, hw: 1, go: 1, ldw: 1, ldwMin: 50, voice: 1, beep: 1, draw: 1, fNorm: 0.69, cx: 0.5, hor2: 0, hood: 0, big: 0, sign: 1, kdc: 1, ovt: 1, turn: 1, snap: 1, blur: 1, opp: 1, tl: 1, ped: 1, acal: 1, eco: 1, crop: 1, size: 0, cool: 1, dim: 0, dash: 0, dashAll: 0, dashG: 1, dashCap: 1024, dashUp: 1, ageo: 1, carW: 1.7, carOff: 0, only: 0, vo: 0, wide: 1 };
+  var DEF = { heat: 1, up: 1, upWifi: 1, fcw: 1, hw: 1, go: 1, ldw: 1, ldwMin: 50, voice: 1, beep: 1, draw: 1, fNorm: 0.69, cx: 0.5, hor2: 0, hood: 0, big: 0, sign: 1, kdc: 1, ovt: 1, turn: 1, snap: 1, blur: 1, opp: 1, tl: 1, ped: 1, acal: 1, eco: 1, crop: 1, size: 0, cool: 1, dim: 0, dash: 0, dashAll: 0, dashG: 1, dashCap: 1024, dashUp: 1, ageo: 1, carW: 1.7, carOff: 0.15, only: 0, vo: 0, wide: 1 };
   function HOR() { return cfg.hor2 || S.ah || (vh() > vw() ? 0.36 : 0.45); }
   function HOOD() { var h = cfg.hood || (vh() > vw() ? 0.52 : 0.88); return Math.max(h, HOR() + 0.1); }
   var cfg = Object.assign({}, DEF);
   try { Object.assign(cfg, JSON.parse(localStorage.getItem('gofacam_cfg') || '{}')); } catch (e) {}
   function save() { try { localStorage.setItem('gofacam_cfg', JSON.stringify(cfg)); } catch (e) {} }
+  cfg.ageo = 1; cfg.carW = DEF.carW;   // không còn dòng cài đặt: luôn tự canh theo mép capô, bề ngang xe cố định
+  if (!cfg.offD) { cfg.offD = 1; if (!cfg.carOff) cfg.carOff = DEF.carOff; save(); }   // ai đã tự dời thì giữ nguyên số đó
   if (cfg.only && cfg.vo) cfg.vo = 0;
   if (!cfg.w2) { cfg.w2 = 1; cfg.wide = 1; save(); }   // khung rộng nay chỉ dùng lúc chỉ đọc biển nên bật sẵn
   cfg.cmode = cfg.only ? 1 : cfg.vo ? 2 : 0;
@@ -567,7 +565,7 @@ body.dim #flash{z-index:32}
     $('posOk').onclick = close;
     $('posOff').onclick = function () {
       try { if (off) localStorage.removeItem('gofacam_posg_off'); else localStorage.setItem('gofacam_posg_off', '1'); } catch (e) {}
-      toast(off ? 'Hướng dẫn sẽ hiện mỗi lần mở camera' : 'Đã tắt. Xem lại ở Cài đặt camera, dòng Mép capô', 3500); close();
+      toast(off ? 'Hướng dẫn sẽ hiện mỗi lần mở camera' : 'Đã tắt. Xem lại ở Cài đặt camera, dòng Hướng dẫn đặt điện thoại', 3500); close();
     };
     function tick() {
       if (!o.parentNode) { clearInterval(tm); return; }
@@ -1320,31 +1318,15 @@ body.dim #flash{z-index:32}
     x.setTransform(cW / W, 0, 0, cH / H, 0, 0);
     x.clearRect(0, 0, W, H);
     var lw = Math.max(2, W / 220);
-    if (S.setOpen) {
-      x.setLineDash([lw * 4, lw * 3]); x.strokeStyle = '#ffd23f'; x.lineWidth = lw;
-      x.beginPath(); x.moveTo(0, HOR() * H); x.lineTo(W, HOR() * H); x.stroke();
-      x.beginPath(); x.moveTo(cfg.cx * W, HOR() * H); x.lineTo(cfg.cx * W, HOOD() * H); x.stroke();
-      x.strokeStyle = '#ff8c1a'; x.beginPath(); x.moveTo(0, HOOD() * H); x.lineTo(W, HOOD() * H); x.stroke();
-      x.setLineDash([]);
-    }
     if (cfg.draw) {
       var hy = HOR() + 0.03, by2 = HOOD(), LL = S.lanes.L, RR = S.lanes.R, wbD = LL && RR ? xAt(RR, by2) - xAt(LL, by2) : 0;
       if (!(S.laneOk && wbD > 0.3 && wbD < 1.3 && xAt(RR, hy) - xAt(LL, hy) > 0)) { LL = null; RR = null; }
-      x.beginPath();
-      if (LL && RR) { lanePath(x, LL, hy, by2, W, H, false); lanePath(x, RR, hy, by2, W, H, true); x.closePath(); x.fillStyle = 'rgba(46,230,170,.13)'; if (!geoOn()) x.fill(); }
-      else if (0) { var hw0 = 0.03 * W, hw1 = 0.23 * W; x.moveTo(cfg.cx * W - hw0, hy * H); x.lineTo(cfg.cx * W + hw0, hy * H); x.lineTo(cfg.cx * W + hw1, by2 * H); x.lineTo(cfg.cx * W - hw1, by2 * H); x.closePath(); x.setLineDash([lw * 3, lw * 3]); x.strokeStyle = 'rgba(255,255,255,.35)'; x.lineWidth = lw; x.stroke(); x.setLineDash([]); }
-      ['L', 'R'].forEach(function (k) {
-        var Ln = S.lanes[k];
-        if (!Ln || !LL || !RR) return;
-        var bad = S.ldNow && ((k === 'L' && S.ldNow < 0) || (k === 'R' && S.ldNow > 0));
-        x.strokeStyle = bad ? '#ff3b4a' : geoOn() ? 'rgba(255,255,255,.6)' : 'rgba(46,230,170,.9)'; x.lineWidth = lw * (geoOn() && !bad ? 1.2 : 2.2); x.lineCap = 'round';
-        var ya = HOR() + 0.03;
-        x.beginPath(); lanePath(x, Ln, ya, HOOD(), W, H, false); x.stroke();
-      });
+      // vạch làn chỉ hiện lúc đang lấn (màu đỏ, đúng bên lấn)
+      var bad = LL && RR && S.ldNow ? (S.ldNow < 0 ? LL : RR) : null;
+      if (bad) { x.strokeStyle = '#ff3b4a'; x.lineWidth = lw * 2.2; x.lineCap = 'round'; x.beginPath(); lanePath(x, bad, hy, by2, W, H, false); x.stroke(); }
       if (S.sBox && Date.now() - S.sBox.t < 800) { x.strokeStyle = '#ffd23f'; x.lineWidth = lw * 2; x.strokeRect(S.sBox.x * W, S.sBox.y * H, S.sBox.w * W, S.sBox.h * H); }
       x.font = '700 ' + Math.round(lw * 9) + 'px system-ui,Arial';
       egoCol(dtD);
-      if (geoOn() && !soOn()) egoDraw(x, W, H, dtD); else S.eg = null;
       // chỉ vẽ xe đang bám (và người đi bộ / xe đạp đang được báo)
       if (S.lead) boxDraw(x, S.lead, W, H, lw, 'ebL', S.ec.c, dtD, Math.round(S.lead.dS || S.lead.d) + ' m'); else S.ebL = null;
       if (S.pedBox && Date.now() - S.pedT < 1200 && S.pedBox !== S.lead) boxDraw(x, S.pedBox, W, H, lw, 'ebP', EGOC[2], dtD, ''); else S.ebP = null;
@@ -1362,59 +1344,13 @@ body.dim #flash{z-index:32}
         ' · Làn: ' + Math.round(S.laneMs) + ' ms · Camera ' + W + '×' + H + ' · Hệ số ' + cfg.fNorm.toFixed(3) + ' · Biển: thấy ' + S.sDbg.ring + ' vòng đỏ, đọc ra số ' + S.sDbg.ok + ', bỏ biển tải/cao ' + S.sDbg.notSpeed;
     }
   }
-  // ---------- Dải màu đường đi + khung xe đang bám (chỉ vẽ, không ảnh hưởng cảnh báo) ----------
+  // ---------- Khung xe đang bám (chỉ vẽ, không ảnh hưởng cảnh báo) ----------
   var EGOC = { 1: [30, 132, 255], 2: [255, 150, 30], 3: [255, 40, 56] };   // thường / gần hoặc cắt vào / sắp đụng
   function rgba(c, a) { return 'rgba(' + Math.round(c[0]) + ',' + Math.round(c[1]) + ',' + Math.round(c[2]) + ',' + a.toFixed(3) + ')'; }
   // màu đổi dần, riêng lên mức đỏ thì đổi ngay
   function egoCol(dt) {
-    var l = S.lead ? S.lvl || 1 : 1, to = EGOC[l] || EGOC[1], E = S.ec || (S.ec = { c: to.slice(), a: 0.5 }), f = l === 3 ? 1 : 1 - Math.exp(-dt / 160), j;
+    var l = S.lead ? S.lvl || 1 : 1, to = EGOC[l] || EGOC[1], E = S.ec || (S.ec = { c: to.slice() }), f = l === 3 ? 1 : 1 - Math.exp(-dt / 160), j;
     for (j = 0; j < 3; j++) E.c[j] += (to[j] - E.c[j]) * f;
-    E.a += ((l === 3 ? 0.9 : l === 2 ? 0.8 : 0.66) * (S.sNight ? 0.6 : 1) - E.a) * f;   // trời tối thì dịu lại cho khỏi chói
-  }
-  function egoDraw(x, W, H, dt) {
-    var g = geoOn(), N = 12, k = cfg.carW / 2 / CAMH * H / W, ya = g.hor + F0 * Math.max(W, H) / H * CAMH / 45, yb = g.hf, j, i, d, yq = ya, st = 0;
-    // dừng ở chân xe đang chắn đường, không phủ lên xe
-    for (i = 0; i < S.dets.length; i++) {
-      d = S.dets[i];
-      if (d.gh || d.opp || !(d.gap < 0) || !(d.by > ya) || d.by > yb) continue;
-      if (d.by > yq) { yq = d.by; st = 1; }
-    }
-    if (yq > yb - 0.03) yq = yb - 0.03;
-    var E = S.eg, f = 1 - Math.exp(-dt / 220);
-    if (!E) E = S.eg = { ya: yq, yb: yb, st: st, c: null };
-    E.ya += (yq - E.ya) * f; E.yb += (yb - E.yb) * f; E.st += (st - E.st) * f;
-    var c = [], ys = [];
-    for (j = 0; j <= N; j++) { ys.push(E.yb + (E.ya - E.yb) * j / N); c.push(egoX(ys[j])); }
-    if (!E.c) E.c = c; else for (j = 0; j <= N; j++) E.c[j] += (c[j] - E.c[j]) * f;
-    c = E.c;
-    // đậm ở đầu xe, mờ dần ra xa; chỗ dừng sau xe trước thì tắt nhẹ
-    var sv = speed(), dT = Math.max(12, Math.min(33, (sv != null ? sv : 0) * 2)), fd = 1 - Math.exp(-dt / 1500);
-    E.dS = E.dS == null ? dT : E.dS + (dT - E.dS) * fd;
-    var cK = F0 * Math.max(W, H) / H * CAMH, tAt = function (D) { var y = g.hor + cK / D; return Math.max(0.1, Math.min(0.97, (E.yb - y) / Math.max(1e-3, E.yb - E.ya))); };
-    var tS = tAt(E.dS), tM = Math.max(tS + 0.01, tAt((E.dS + 45) / 2));
-    var col = S.ec.c, top = S.ec.a, gr = function (m) {
-      var q = x.createLinearGradient(0, E.yb * H, 0, E.ya * H), e = 0.34 * E.st;
-      q.addColorStop(0, rgba(col, top * m * 0.55)); q.addColorStop(0.08, rgba(col, top * m));
-      if (E.st > 0.5) { q.addColorStop(0.55, rgba(col, top * m * (0.55 + 0.35 * E.st))); q.addColorStop(0.82, rgba(col, top * m * (0.2 + 1.4 * e))); }
-      else { q.addColorStop(Math.max(0.09, tS), rgba(col, top * m * 0.92)); q.addColorStop(Math.min(0.99, tM), rgba(col, top * m * 0.45)); }
-      q.addColorStop(1, rgba(col, 0)); return q;
-    };
-    var side = function (s, w, first) {
-      for (var n = 0; n <= N; n++) { var q = s < 0 ? n : N - n, px = (c[q] + s * w * k * (ys[q] - g.hor)) * W; if (first && !n) x.moveTo(px, ys[q] * H); else x.lineTo(px, ys[q] * H); }
-    };
-    // năm lớp lồng nhau cho mép mềm
-    [[1.14, 0.12], [1.07, 0.2], [1, 0.3], [0.93, 0.32], [0.86, 0.32]].forEach(function (p) {
-      x.beginPath(); side(-1, p[0], true); side(1, p[0], false); x.closePath(); x.fillStyle = gr(p[1]); x.fill();
-    });
-    // viền hai bên dải: dễ thấy trên đường bê tông sáng; ban đêm nhẹ hơn
-    var lw = Math.max(1.5, W / 300);
-    [[-1, 1], [1, 1]].forEach(function (p) {
-      for (var i2 = 0; i2 < 2; i2++) {
-        x.beginPath(); for (var n2 = 0; n2 <= N; n2++) { var px2 = (c[n2] + p[0] * k * (ys[n2] - g.hor)) * W; if (!n2) x.moveTo(px2, ys[n2] * H); else x.lineTo(px2, ys[n2] * H); }
-        x.lineWidth = i2 ? lw : lw * 2.4; x.lineCap = 'round'; x.lineJoin = 'round';
-        x.strokeStyle = i2 ? gr(1.5) : 'rgba(0,0,0,' + (S.sNight ? 0.12 : 0.22) * Math.min(1, top / 0.6) + ')'; x.stroke();
-      }
-    });
   }
   function rRect(x, l, t, w, h, r) {
     r = Math.min(r, w / 2, h / 2); x.beginPath(); x.moveTo(l + r, t); x.arcTo(l + w, t, l + w, t + h, r); x.arcTo(l + w, t + h, l, t + h, r); x.arcTo(l, t + h, l, t, r); x.arcTo(l, t, l + w, t, r); x.closePath();
@@ -1424,10 +1360,12 @@ body.dim #flash{z-index:32}
     if (!B || B.tk !== d.tk || Math.abs(B.x + B.w / 2 - d.x - d.w / 2) > d.w * 0.8) B = S[key] = { tk: d.tk, x: d.x, y: d.y, w: d.w, h: d.h };
     B.x += (d.x - B.x) * f; B.y += (d.y - B.y) * f; B.w += (d.w - B.w) * f; B.h += (d.h - B.h) * f;
     var l = B.x * W, t = B.y * H, w = B.w * W, h = B.h * H, r = Math.min(lw * 6, w * 0.28, h * 0.28), g = Math.min(w, h) * 0.24 + r * 0.3, i;
-    rRect(x, l, t, w, h, r); x.fillStyle = rgba(col, 0.1); x.fill();
+    var z = key === 'ebL' ? S.lvl || 1 : 1, tk = z === 3 ? 1.45 : z === 2 ? 1.2 : 1;
+    rRect(x, l, t, w, h, r); x.fillStyle = rgba(col, z === 3 ? 0.28 : z === 2 ? 0.17 : 0.1); x.fill();
     x.lineCap = 'round'; x.lineJoin = 'round';
     for (i = 0; i < 2; i++) {
-      x.strokeStyle = i ? rgba(col, 1) : 'rgba(0,0,0,.35)'; x.lineWidth = i ? lw * 1.7 : lw * 2.7;
+      x.strokeStyle = i ? rgba(col, 1) : 'rgba(0,0,0,.35)'; x.lineWidth = (i ? lw * 1.7 : lw * 2.7) * tk;
+      if (z === 3) { rRect(x, l, t, w, h, r); x.stroke(); continue; }
       x.beginPath();
       x.moveTo(l, t + g); x.lineTo(l, t + r); x.arcTo(l, t, l + r, t, r); x.lineTo(l + g, t);
       x.moveTo(l + w - g, t); x.lineTo(l + w - r, t); x.arcTo(l + w, t, l + w, t + r, r); x.lineTo(l + w, t + g);
@@ -1511,9 +1449,7 @@ body.dim #flash{z-index:32}
       var k = el.getAttribute('data-k');
       if (el.type === 'checkbox') el.checked = !!cfg[k]; else el.value = String(cfg[k]);
     });
-    $('horR').value = HOR(); $('hoodR').value = HOOD();
     var hT = heatNow(); if (hT) $('heatTxt').textContent = 'Theo nhiệt độ thật của máy, lúc này ' + String(Math.round(hT.c * 10) / 10).replace('.', ',') + '°. Từ ' + TC.warm + '° giảm hình. Từ ' + TC.only + '° chỉ đọc biển, ngừng ghi video. Tới ' + TC.hot + '° mới tắt camera, bật lại khi còn ' + TC.back + '°';
-    carTxt();
     $('set').classList.add('show');
     dashInfo();
   }
@@ -1541,15 +1477,6 @@ body.dim #flash{z-index:32}
       if (k === 'dashUp') { dashUp(); dashInfo(); }
     });
   });
-  function carTxt() {
-    $('carWR').value = cfg.carW; $('carOR').value = cfg.carOff;
-    $('carWT').textContent = (+cfg.carW).toFixed(2).replace('.', ',') + ' m';
-    $('carOT').textContent = Math.abs(cfg.carOff) < 0.01 ? '' : Math.round(Math.abs(cfg.carOff) * 100) + ' cm ' + (cfg.carOff > 0 ? 'sang phải' : 'sang trái');
-  }
-  $('carWR').addEventListener('input', function () { cfg.carW = +this.value; save(); carTxt(); });
-  $('carOR').addEventListener('input', function () { cfg.carOff = +this.value; save(); carTxt(); });
-  $('horR').addEventListener('input', function () { cfg.hor2 = +this.value; save(); });
-  $('hoodR').addEventListener('input', function () { cfg.hood = +this.value; save(); });
   $('calBtn').onclick = function () {
     var dk = +$('calD').value;
     if (!S.on) { toast('Bật camera trước đã'); return; }
@@ -1569,8 +1496,8 @@ body.dim #flash{z-index:32}
     cfg.cx = c; delete cfg.vpx; S.avx = null; S.avxN = 0; save(); toast('Đã chỉnh giữa làn ✔');
   };
   $('resetBtn').onclick = function () {
-    cfg.fNorm = DEF.fNorm; cfg.cx = DEF.cx; delete cfg.vpx; S.avx = null; S.avxN = 0; cfg.hor2 = 0; cfg.hood = 0; S.ah = 0; cfg.ageo = 1; cfg.carW = DEF.carW; cfg.carOff = 0; delete cfg.gvx; delete cfg.ghf; S.geo = null; carTxt(); document.querySelector('[data-k=ageo]').checked = true; cfg.calMan = 0; cfg.calN = 0; save();
-    $('horR').value = HOR(); $('hoodR').value = HOOD(); toast('Đã đặt lại');
+    cfg.fNorm = DEF.fNorm; cfg.cx = DEF.cx; delete cfg.vpx; S.avx = null; S.avxN = 0; cfg.hor2 = 0; cfg.hood = 0; S.ah = 0; cfg.ageo = 1; cfg.carW = DEF.carW; cfg.carOff = DEF.carOff; delete cfg.gvx; delete cfg.ghf; S.geo = null; cfg.calMan = 0; cfg.calN = 0; save();
+    toast('Đã đặt lại');
   };
 
   // ---------- Hộp đen biển báo: tự lưu ảnh để chỉnh ngưỡng ----------
@@ -2605,7 +2532,7 @@ body.dim #flash{z-index:32}
   function soSet(on) { modeSet(on ? 1 : 0); }
   function soReset() {
     S.lead = null; S.lvl = 0; S.hist = []; S.closing = 0; S.dets = []; S.tls = []; S.vtrk = []; S.ptrk = []; S.pedBox = null; S.pedN = 0; S.cal = []; S.calStop = 0; S.tlRed = 0; S.tlG = 0;
-    S.lanes = { L: null, R: null }; S.lsm = null; S.lcf = null; S.laneOk = 0; S.ldNow = 0; S.lpx = null; S.gpx = null; S.blurOn = false; S.qBad = 0; S.eg = null;
+    S.lanes = { L: null, R: null }; S.lsm = null; S.lcf = null; S.laneOk = 0; S.ldNow = 0; S.lpx = null; S.gpx = null; S.blurOn = false; S.qBad = 0;
     S.soT = 0; S.detMs = 0;
   }
   function soUi() {
