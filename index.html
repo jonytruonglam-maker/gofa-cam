@@ -136,10 +136,11 @@ body.dim #flash{z-index:32}
   <div class="row"><div>🌙 Tối màn hình<small>Che đen màn hình, camera vẫn quay, vẫn đọc cảnh báo. Chạm màn hình để xem 20 giây. Có nút 🌙/☀ trên khung camera</small></div><input type="checkbox" class="sw" data-k="dim"></div>
   <div class="row"><div>🛠 Tự gửi lỗi cho Claude sửa<small>Lỗi của camera và ảnh biển đọc nghi sai được gửi vào Sheet "Hoa Tiêu – Nhật ký lỗi" trong Drive của anh. Dùng chung công tắc với app: tắt ở đây là tắt cả app</small></div><input type="checkbox" class="sw" id="errLogOn"></div>
   <h4>🚗 Camera hành trình</h4>
-  <div class="row"><div>Ghi vòng như camera hành trình<small>Luôn giữ 3 phút gần nhất trong bộ nhớ tạm, không ghi ra máy. Chỉ lưu khi bấm nút 💾 Lưu cạnh nút 📷, hoặc khi phanh gấp / va chạm. Chỉ ghi khi đang mở app và bật camera. Có làm máy ấm thêm chút</small></div><input type="checkbox" class="sw" data-k="dash"></div>
+  <div class="row"><div>Tự lưu cả chuyến đi<small>Khỏi bấm 💾: lưu hết video lúc xe chạy, xe đứng yên thì không lưu. Bật mục này là bật luôn ghi hình. Khoảng 11 MB mỗi phút. Chỉ ghi khi app đang mở trên màn hình và camera đang bật</small></div><input type="checkbox" class="sw" data-k="dashAll"></div>
+  <div class="row"><div>Ghi vòng như camera hành trình<small>Luôn giữ 3 phút gần nhất trong bộ nhớ tạm. Nếu không bật "Tự lưu cả chuyến đi" thì chỉ lưu khi bấm nút 💾 Lưu cạnh nút 📷, hoặc khi phanh gấp / va chạm. Chỉ ghi khi đang mở app và bật camera. Có làm máy ấm thêm chút</small></div><input type="checkbox" class="sw" data-k="dash"></div>
   <div class="row"><div>Tự lưu khi phanh gấp / va chạm<small>Dùng cảm biến rung của máy và tốc độ GPS</small></div><input type="checkbox" class="sw" data-k="dashG"></div>
-  <div class="row"><div>Bộ nhớ tối đa cho video hành trình<small>Đầy thì tự xoá đoạn cũ nhất</small></div><select data-k="dashCap"><option value="512">0,5 GB</option><option value="1024">1 GB</option><option value="2048">2 GB</option></select></div>
-  <div class="row"><div>☁ Đẩy video hành trình lên Google Drive<small>Chỉ đẩy khi có Wi-Fi, lên xong tự xoá trên máy. Gửi vào Drive chọn ở mục dưới</small></div><input type="checkbox" class="sw" data-k="dashUp"></div>
+  <div class="row"><div>Bộ nhớ tối đa cho video hành trình<small>Đầy thì xoá đoạn tự lưu cũ nhất trước, đoạn bấm 💾 / phanh gấp / va chạm được giữ lại</small></div><select data-k="dashCap"><option value="512">0,5 GB (45 phút)</option><option value="1024">1 GB (1,5 giờ)</option><option value="2048">2 GB (3 giờ)</option><option value="4096">4 GB (6 giờ)</option></select></div>
+  <div class="row"><div>☁ Đẩy video hành trình lên Google Drive<small>Chỉ đẩy khi có Wi-Fi và app đang mở, lên xong tự xoá trên máy. Đoạn tự lưu chờ xe dừng mới đẩy. Gửi vào Drive chọn ở mục dưới</small></div><input type="checkbox" class="sw" data-k="dashUp"></div>
   <div class="row"><div>📁 Lưu video vào Drive nào<small id="drvInfo"></small></div><select id="drvSel" style="max-width:46%"></select></div>
   <div id="drvAdd" style="display:none;padding:4px 0 10px">
     <small style="display:block;opacity:.8;margin-bottom:6px">Dán mã nối lấy từ trang đã cài ở tài khoản Google kia. Mã chỉ lưu trên máy này</small>
@@ -321,7 +322,7 @@ body.dim #flash{z-index:32}
   function $(id) { return document.getElementById(id); }
 
   // ---------- Cài đặt ----------
-  var DEF = { heat: 1, up: 1, upWifi: 1, fcw: 1, hw: 1, go: 1, ldw: 1, ldwMin: 50, voice: 1, beep: 1, draw: 1, fNorm: 0.69, cx: 0.5, hor2: 0, hood: 0, big: 0, sign: 1, kdc: 1, ovt: 1, turn: 1, snap: 1, blur: 1, opp: 1, tl: 1, ped: 1, acal: 1, eco: 1, crop: 1, size: 0, cool: 1, dim: 0, dash: 0, dashG: 1, dashCap: 1024, dashUp: 1, ageo: 1, carW: 1.7, carOff: 0 };
+  var DEF = { heat: 1, up: 1, upWifi: 1, fcw: 1, hw: 1, go: 1, ldw: 1, ldwMin: 50, voice: 1, beep: 1, draw: 1, fNorm: 0.69, cx: 0.5, hor2: 0, hood: 0, big: 0, sign: 1, kdc: 1, ovt: 1, turn: 1, snap: 1, blur: 1, opp: 1, tl: 1, ped: 1, acal: 1, eco: 1, crop: 1, size: 0, cool: 1, dim: 0, dash: 0, dashAll: 0, dashG: 1, dashCap: 1024, dashUp: 1, ageo: 1, carW: 1.7, carOff: 0 };
   function HOR() { return cfg.hor2 || S.ah || (vh() > vw() ? 0.36 : 0.45); }
   function HOOD() { var h = cfg.hood || (vh() > vw() ? 0.52 : 0.88); return Math.max(h, HOR() + 0.1); }
   var cfg = Object.assign({}, DEF);
@@ -1491,7 +1492,13 @@ body.dim #flash{z-index:32}
       save();
       if (k === 'cool' && S.on) heatSetRes(HEAT.warm);
       if (k === 'dim') { DIM.peek = 0; dimApply(); }
-      if (k === 'dash') { if (cfg.dash) dashStart(); else dashStop(true); }
+      if (k === 'dashAll' && cfg.dashAll && !cfg.dash) { cfg.dash = 1; save(); }
+      if (k === 'dash' && !cfg.dash && cfg.dashAll) { cfg.dashAll = 0; save(); }
+      if (k === 'dash' || k === 'dashAll') {
+        document.querySelectorAll('#setIn [data-k="dash"],#setIn [data-k="dashAll"]').forEach(function (q) { q.checked = !!cfg[q.getAttribute('data-k')]; });
+        if (cfg.dash) dashStart(); else dashStop(true);
+        dashInfo();
+      }
       if (k === 'dashCap') dashCap().then(dashInfo);
       if (k === 'dashUp') { dashUp(); dashInfo(); }
     });
@@ -2528,6 +2535,12 @@ body.dim #flash{z-index:32}
   }
   function heatOff() {
     var now = Date.now();
+    if (cfg.dashAll && DASH.rec) {
+      DASH.hold = now + 600000; dashStop(); HEAT.hotSince = 0;
+      clearTimeout(DASH.holdT); DASH.holdT = setTimeout(dashStart, 601000);
+      toast('🌡 Máy nóng – tạm ngừng ghi video 10 phút, camera vẫn cảnh báo', 5000);
+      return;
+    }
     HEAT.n = now - HEAT.lastOff < 15 * 60000 ? Math.min(HEAT.n + 1, 4) : 1;
     HEAT.lastOff = now;
     var mins = [0, 3, 5, 8, 12][HEAT.n];
@@ -2668,7 +2681,7 @@ body.dim #flash{z-index:32}
       return new Promise(function (ok, no) {
         var tx = d.transaction('v', mode), st = tx.objectStore('v'), res = fn(st);
         tx.oncomplete = function () { ok(res && res.result !== undefined ? res.result : res); };
-        tx.onerror = function () { no(tx.error); };
+        tx.onerror = tx.onabort = function () { no(tx.error || new Error('không ghi được')); };
       });
     });
   }
@@ -2929,7 +2942,7 @@ body.dim #flash{z-index:32}
       var r = new XMLHttpRequest(); r.open('PUT', url);
       r.upload.onprogress = function (e) { if (e.lengthComputable) { UPS.pct = Math.round(e.loaded * 100 / e.total); if ($('lib').classList.contains('show')) upRow(id); } };
       r.onload = function () { if (r.status === 200 || r.status === 201) ok(); else no(new Error('Drive ' + r.status)); };
-      r.onerror = function () { no(new Error('mất mạng khi gửi')); };
+      r.onerror = r.ontimeout = function () { no(new Error('mất mạng khi gửi')); }; r.timeout = 900000;
       r.send(blob);
     });
   }
@@ -2978,7 +2991,7 @@ body.dim #flash{z-index:32}
   // ---------- 🚗 Camera hành trình: ghi vòng 3 phút trong bộ nhớ tạm ----------
   var DASH_SEG = 60000, DASH_KEEP = 180000, DASH_DIR = 'Camera hành trình';
   var DASH = { rec: null, cur: null, segs: [], ev: null, log: [], logT: null, spdH: [], ema: 0, mT: 0, hiT: 0, upBusy: false, mOn: false };
-  function dashWant() { return !!cfg.dash && S.on && !!S.stream && document.visibilityState === 'visible' && !!window.MediaRecorder; }
+  function dashWant() { return !!cfg.dash && Date.now() >= (DASH.hold || 0) && S.on && !!S.stream && document.visibilityState === 'visible' && !!window.MediaRecorder; }
   function wifiStrict() { var c = navigator.connection; return !!(c && (c.type === 'wifi' || c.type === 'ethernet')); }
   function dashStart() {
     if (DASH.rec || !dashWant()) { dashUi(); return; }
@@ -3023,6 +3036,38 @@ body.dim #flash{z-index:32}
     DASH.segs = DASH.segs.filter(function (s) { return s.t1 > cut; });
     if (DASH.ev && DASH.ev.fin) dashSaveEv();
     else if (DASH.drop && !DASH.rec) DASH.segs = [];
+    if (cfg.dashAll && !seg.evs) dashAuto(seg);
+  }
+  // Tự lưu cả chuyến: mỗi đoạn 1 phút ghi xong là cất vào máy (auto: 1). Đoạn nào sau đó được bấm 💾 / phanh gấp thì đổi thành đoạn giữ lại, không lưu 2 lần
+  function dashAuto(seg) {
+    if (!seg.blob || !seg.blob.size || seg.t1 - seg.t0 < 3000) return;
+    var G = DASH.log.filter(function (g) { return g.t >= seg.t0 - 1000 && g.t <= seg.t1 + 1000; }), mv = false, known = false;
+    G.forEach(function (g) { if (g.kmh != null) { known = true; if (g.kmh >= 6) mv = true; } });
+    if (!mv && (known || seg.t1 - (DASH.mvT || 0) > 600000)) return;
+    seg.sid = 'a' + seg.t0;
+    var d = new Date(seg.t0);
+    dashPut({ id: seg.sid, t: seg.t0, kind: 'dash', auto: 1, why: 'Tự lưu', part: 1, parts: 1,
+      name: 'Hanh trinh ' + stamp(seg.t0) + 'm' + two(d.getSeconds()) + ' tu luu.' + (/mp4/.test(seg.type) ? 'mp4' : 'webm'),
+      dur: Math.round((seg.t1 - seg.t0) / 1000), size: seg.blob.size, type: seg.type, note: '', log: G, blob: seg.blob }, seg)
+      .then(function () { DASH.full = false; return dashCap(); }, function () {
+        if (!DASH.full) toast('Bộ nhớ máy đầy, chưa tự lưu được video hành trình', 5000);
+        DASH.full = true;
+      }).then(function () { dashUi(); if (S.setOpen) dashInfo(); });
+  }
+  // Ghi vào máy; máy báo đầy thì bỏ 2 đoạn tự lưu cũ nhất (1 lần thôi) rồi chờ máy dọn chỗ và ghi lại, không xoá thêm
+  function dashPut(o, seg, n) {
+    n = n || 0;
+    if (seg && seg.evs) return Promise.resolve();
+    return vPut(o).catch(function (e) {
+      if (n >= 3) throw e;
+      return (n ? Promise.resolve([1]) : vAll().then(function (L) {
+        var A = L.filter(function (x) { return x.auto && x.id !== o.id; }).sort(function (a, b) { return a.t - b.t; }).slice(0, 2);
+        return A.reduce(function (p, x) { return p.then(function () { return vDel(x.id); }); }, Promise.resolve()).then(function () { return A; });
+      })).then(function (A) {
+        if (!A.length) throw e;
+        return new Promise(function (ok) { setTimeout(ok, [2000, 8000, 20000][n]); });
+      }).then(function () { return dashPut(o, seg, n + 1); });
+    });
   }
   function dashStop(drop) {
     clearInterval(DASH.logT); DASH.logT = null;
@@ -3040,6 +3085,7 @@ body.dim #flash{z-index:32}
     var v = speed(), p = S.lastPos, now = Date.now();
     DASH.log.push({ t: now, lat: p ? +p.lat.toFixed(6) : null, lon: p ? +p.lon.toFixed(6) : null, kmh: v == null ? null : Math.round(v * 3.6) });
     while (DASH.log.length && DASH.log[0].t < now - DASH_KEEP - 150000) DASH.log.shift();
+    if (v != null && v * 3.6 >= 6) DASH.mvT = now;
     if (v == null) { DASH.spdH = []; return; }
     DASH.spdH.push({ t: now, v: v });
     while (DASH.spdH.length && DASH.spdH[0].t < now - 4000) DASH.spdH.shift();
@@ -3090,7 +3136,8 @@ body.dim #flash{z-index:32}
   function dashSaveEv() {
     var ev = DASH.ev; if (!ev) return;
     DASH.ev = null;
-    var L = DASH.segs.filter(function (s) { return s.t1 > ev.t - DASH_KEEP && s.t0 < ev.until; });
+    var L = DASH.segs.filter(function (s) { return s.t1 > ev.t - DASH_KEEP && s.t0 < ev.until && !s.evs; });
+    if (cfg.dashAll) L.forEach(function (s) { s.evs = 1; });
     if (DASH.drop && !DASH.rec) DASH.segs = [];
     dashUi();
     if (!L.length) return;
@@ -3098,11 +3145,11 @@ body.dim #flash{z-index:32}
     L.reduce(function (p, s, i) {
       return p.then(function () {
         var ext = /mp4/.test(s.type) ? 'mp4' : 'webm';
-        var o = { id: 'd' + ev.t + '_' + (i + 1), t: s.t0, ev: ev.t, kind: 'dash', why: ev.why, part: i + 1, parts: L.length,
+        var o = { id: s.sid || 'd' + ev.t + '_' + (i + 1), t: s.t0, ev: ev.t, kind: 'dash', why: ev.why, part: i + 1, parts: L.length,
           name: 'Hanh trinh ' + stamp(ev.t) + ' ' + tag + (L.length > 1 ? ' p' + (i + 1) : '') + '.' + ext,
           dur: Math.round((s.t1 - s.t0) / 1000), size: s.blob.size, type: s.type, note: '',
           log: DASH.log.filter(function (g) { return g.t >= s.t0 && g.t <= s.t1; }), blob: s.blob };
-        return vPut(o).then(function () { n++; });
+        return dashPut(o).then(function () { n++; });
       });
     }, Promise.resolve()).then(function () { return dashCap(); }, function () { toast('Bộ nhớ máy đầy, lưu được ' + n + '/' + L.length + ' đoạn', 4000); return dashCap(); })
       .then(function () {
@@ -3116,6 +3163,7 @@ body.dim #flash{z-index:32}
       var D = L.filter(function (x) { return x.kind === 'dash'; }).sort(function (a, b) { return a.t - b.t; });
       var tot = 0; D.forEach(function (x) { tot += x.size || 0; });
       var cap = (+cfg.dashCap || 1024) * 1048576, del = [];
+      D = D.filter(function (x) { return x.auto; }).concat(D.filter(function (x) { return !x.auto; }));
       while (tot > cap && D.length) { var x = D.shift(); tot -= x.size || 0; del.push(x.id); }
       return del.reduce(function (p, id) { return p.then(function () { return vDel(id); }); }, Promise.resolve()).then(function () { return del.length; });
     }).catch(function () { return 0; });
@@ -3125,7 +3173,7 @@ body.dim #flash{z-index:32}
     var on = !!(DASH.rec || DASH.ev);
     b.classList.toggle('show', on);
     b.classList.toggle('hold', !!DASH.ev);
-    $('dashTxt').textContent = DASH.ev ? '⏳ Đang lưu' : '💾 Lưu';
+    $('dashTxt').textContent = DASH.ev ? '⏳ Đang lưu' : cfg.dashAll ? (DASH.full ? '⚠ Máy đầy' : '💾 Tự lưu') : '💾 Lưu';
   }
   function dashInfo() {
     var el = $('dashN'); if (!el) return;
@@ -3134,7 +3182,7 @@ body.dim #flash{z-index:32}
       D.forEach(function (x) { tot += x.size || 0; });
       el.textContent = D.length + ' đoạn · ' + mb(tot) + ' / ' + ((+cfg.dashCap || 1024) / 1024).toString().replace('.', ',') + ' GB';
     }).catch(function () { el.textContent = '?'; });
-    $('dashNet').textContent = (cfg.dash ? (DASH.rec ? '🔴 Đang ghi vòng' : 'Bật camera 📷 là ghi') : 'Đang tắt') + ' · Mạng: ' + (wifiStrict() ? 'Wi-Fi' : navigator.connection && navigator.connection.type ? '4G/5G' : 'chưa rõ (chỉ đẩy khi máy báo Wi-Fi)');
+    $('dashNet').textContent = (cfg.dash ? (Date.now() < (DASH.hold || 0) ? '🌡 Máy nóng, tạm ngừng ghi' : DASH.rec ? (cfg.dashAll ? '🔴 Đang ghi, tự lưu cả chuyến' : '🔴 Đang ghi vòng') : 'Bật camera 📷 là ghi') : 'Đang tắt') + ' · Mạng: ' + (wifiStrict() ? 'Wi-Fi' : navigator.connection && navigator.connection.type ? '4G/5G' : 'chưa rõ (chỉ đẩy khi máy báo Wi-Fi)');
   }
   // ---------- 📁 Chọn Drive lưu video hành trình ----------
   // Mặc định: Drive của app (qua GOFA). Drive khác: gọi thẳng đoạn mã nhận video cài ở tài khoản Google đó. Mã nối chỉ nằm trong localStorage của máy
@@ -3220,16 +3268,25 @@ body.dim #flash{z-index:32}
     if ($('lib').classList.contains('show')) { if (ok) libRender(); else upRow(x.id); }
     return ok;
   }
+  // Đoạn tự lưu: chỉ đẩy khi xe đã dừng 2 phút (đỡ nóng máy, không ăn mạng của điểm phát Wi-Fi trên xe); còn đang ghi thì chờ đoạn đó quá 5 phút rưỡi để nút 💾 còn giữ lại được
+  function dashUpOk(x) {
+    var now = Date.now(), v = speed();
+    if (v != null && v * 3.6 >= 6) DASH.mvT = now;
+    if (!x.auto) return true;
+    if (now - (DASH.mvT || 0) < 120000) return false;
+    return !(S.on && now - x.t - (x.dur || 0) * 1000 < 330000);
+  }
   async function dashUp() {
     if (DASH.upBusy || !cfg.dashUp || !wifiStrict()) return;
     DASH.upBusy = true;
     try {
-      var L = (await vAll()).filter(function (x) { return x.kind === 'dash'; }).sort(function (a, b) { return a.t - b.t; });
-      var nUp = 0;
+      var L = (await vAll()).filter(function (x) { return x.kind === 'dash'; }).sort(function (a, b) { return (a.auto || 0) - (b.auto || 0) || a.t - b.t; });
+      var nUp = 0, nErr = 0;
       for (var i = 0; i < L.length; i++) {
         if (!cfg.dashUp || !wifiStrict()) break;
+        if (!dashUpOk(L[i])) continue;
         if (UPS.err[L[i].id] && Date.now() - (DASH.errT || 0) < 600000) continue;
-        if (await dashUpOne(L[i])) nUp++; else DASH.errT = Date.now();
+        if (await dashUpOne(L[i])) { nUp++; nErr = 0; } else { DASH.errT = Date.now(); if (++nErr >= 2) break; }
       }
       if (nUp) toast('☁ Đã đẩy ' + nUp + ' video hành trình lên Drive', 3000);
     } catch (e) {}
