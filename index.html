@@ -60,7 +60,7 @@ body.dim #flash{z-index:32}
 #dashBtn{position:fixed;z-index:33;left:60px;top:calc(33vh - 52px);height:46px;padding:0 12px;box-sizing:border-box;border-radius:23px;border:2px solid #e63946;background:rgba(11,29,38,.9);color:#fff;font:800 15px system-ui,Roboto,Arial;display:none;align-items:center;gap:7px;box-shadow:0 2px 8px rgba(0,0,0,.45);touch-action:none;user-select:none;cursor:pointer;white-space:nowrap}
 #dashBtn.show{display:flex}
 #dashBtn i{width:10px;height:10px;border-radius:50%;background:#e63946;animation:recb 1.4s infinite;flex:none}
-#dashBtn.hold{background:#e63946}#dashBtn.hold i{background:#fff}
+#dashBtn.off{width:46px;padding:0;justify-content:center;border-color:#8a9aa1;color:#cfd8dc;font-size:11px;line-height:1.1;white-space:normal;text-align:center}#dashBtn.off i{display:none}#dashBtn.hold{background:#e63946}#dashBtn.hold i{background:#fff}
 #recBtn.rec{background:#e63946;font-size:11px;white-space:nowrap;animation:recp 1s infinite alternate}
 @keyframes recp{to{box-shadow:0 0 0 6px rgba(230,57,70,.35)}}
 #lib{position:fixed;z-index:50;inset:0;background:rgba(0,0,0,.5);display:none;align-items:flex-end;justify-content:center}
@@ -136,7 +136,7 @@ body.dim #flash{z-index:32}
   <div class="row"><div>Cảnh báo người đi bộ / xe đạp trong làn<small>Khi chạy dưới 40 km/h</small></div><input type="checkbox" class="sw" data-k="ped"></div>
   <div class="row"><div>Tự chỉnh khoảng cách<small>Mỗi lần chạy chậm lại rồi dừng sau một ô tô (tắt nếu đã chỉnh tay)</small></div><input type="checkbox" class="sw" data-k="acal"></div>
   <div class="row"><div>Tạm ngưng cảnh báo khi hình mờ/chói<small>Chỉ ngưng khi hình mờ thật (kính bẩn, mưa, sương) hoặc lóa trắng gần hết hình kéo dài vài giây. Nắng, đèn xe ngược chiều không còn làm tắt. Tắt mục này thì camera luôn cảnh báo</small></div><input type="checkbox" class="sw" data-k="blur"></div>
-  <div class="row"><div>🌡 Máy nóng thì tự tắt camera, mát lại tự bật<small>Đoán độ nóng qua tốc độ xử lý của máy (trình duyệt không đọc được nhiệt độ)</small></div><input type="checkbox" class="sw" data-k="heat"></div>
+  <div class="row"><div>🌡 Máy nóng thì tự tắt camera, mát lại tự bật<small id="heatTxt">Đoán độ nóng qua tốc độ xử lý của máy (trình duyệt không đọc được nhiệt độ)</small></div><input type="checkbox" class="sw" data-k="heat"></div>
   <div class="row"><div>Tự tiết kiệm pin / đỡ nóng máy<small>Giảm tải khi pin dưới 25%, máy chậm, đứng yên; tắt camera khi đứng yên 10 phút</small></div><input type="checkbox" class="sw" data-k="eco"></div>
   <div class="row"><div>📐 Khung hình rộng hơn (thử)<small>Xin camera khung 4:3 (960×1280) thay vì 720×1280: thấy thêm hai bên đường, biển đặt xa lề ở trong hình lâu hơn. Máy không cho hoặc chạy chậm thì tự về khung cũ. Máy hơi nóng cũng tự về khung cũ. Nếu hình bị phóng to thay vì rộng ra thì tắt mục này</small></div><input type="checkbox" class="sw" data-k="wide"></div>
   <div class="row"><div>🧊 Chế độ mát máy<small>Camera giữ 1280×720 nhưng 15 hình/giây (thay vì 30). Nhận diện xe theo tốc độ: từ 60 km/h như cũ, chạy chậm thưa hơn, đứng yên thưa hẳn. Vẽ khung nhẹ hơn. Biển báo quét như cũ</small></div><input type="checkbox" class="sw" data-k="cool"></div>
@@ -491,7 +491,7 @@ body.dim #flash{z-index:32}
     audioInit();
     if (S.on) return;
     if (HEAT.timer) { clearTimeout(HEAT.timer); HEAT.timer = null; }
-    HEAT.off = false; HEAT.t0 = Date.now(); HEAT.hotSince = 0; HEAT.warm = false; S.detMs = 0;
+    HEAT.off = false; HEAT.t0 = Date.now(); HEAT.hotSince = 0; HEAT.warm = false; HEAT.chT = 0; HEAT.bs = []; HEAT.base = 0; S.detMs = 0;
     S.on = true;
     $('camBtn').classList.add('on');
     showBox(true);
@@ -623,7 +623,7 @@ body.dim #flash{z-index:32}
     if (why !== 'heat' && HEAT.timer) { clearTimeout(HEAT.timer); HEAT.timer = null; HEAT.off = false; }
     if (R && R.kind === 'cam') recStop();
     dashStop(true);
-    S.on = false;
+    S.on = false; dashUi();
     if (S.stream) { S.stream.getTracks().forEach(function (t) { t.stop(); }); S.stream = null; }
     if (S.el && S.el.parentNode) S.el.parentNode.removeChild(S.el);
     S.el = null; S.lead = null; S.dets = []; S.lvl = 0;
@@ -1359,13 +1359,13 @@ body.dim #flash{z-index:32}
     }
   }
   // ---------- Dải màu đường đi + khung xe đang bám (chỉ vẽ, không ảnh hưởng cảnh báo) ----------
-  var EGOC = { 1: [74, 168, 255], 2: [255, 160, 44], 3: [255, 48, 64] };   // thường / gần hoặc cắt vào / sắp đụng
+  var EGOC = { 1: [30, 132, 255], 2: [255, 150, 30], 3: [255, 40, 56] };   // thường / gần hoặc cắt vào / sắp đụng
   function rgba(c, a) { return 'rgba(' + Math.round(c[0]) + ',' + Math.round(c[1]) + ',' + Math.round(c[2]) + ',' + a.toFixed(3) + ')'; }
   // màu đổi dần, riêng lên mức đỏ thì đổi ngay
   function egoCol(dt) {
     var l = S.lead ? S.lvl || 1 : 1, to = EGOC[l] || EGOC[1], E = S.ec || (S.ec = { c: to.slice(), a: 0.5 }), f = l === 3 ? 1 : 1 - Math.exp(-dt / 160), j;
     for (j = 0; j < 3; j++) E.c[j] += (to[j] - E.c[j]) * f;
-    E.a += ((l === 3 ? 0.68 : l === 2 ? 0.58 : 0.5) * (S.sNight ? 0.62 : 1) - E.a) * f;   // trời tối thì dịu lại cho khỏi chói
+    E.a += ((l === 3 ? 0.9 : l === 2 ? 0.8 : 0.66) * (S.sNight ? 0.6 : 1) - E.a) * f;   // trời tối thì dịu lại cho khỏi chói
   }
   function egoDraw(x, W, H, dt) {
     var g = geoOn(), N = 12, k = cfg.carW / 2 / CAMH * H / W, ya = g.hor + F0 * Math.max(W, H) / H * CAMH / 45, yb = g.hf, j, i, d, yq = ya, st = 0;
@@ -1384,10 +1384,16 @@ body.dim #flash{z-index:32}
     if (!E.c) E.c = c; else for (j = 0; j <= N; j++) E.c[j] += (c[j] - E.c[j]) * f;
     c = E.c;
     // đậm ở đầu xe, mờ dần ra xa; chỗ dừng sau xe trước thì tắt nhẹ
+    var sv = speed(), dT = Math.max(12, Math.min(33, (sv != null ? sv : 0) * 2)), fd = 1 - Math.exp(-dt / 1500);
+    E.dS = E.dS == null ? dT : E.dS + (dT - E.dS) * fd;
+    var cK = F0 * Math.max(W, H) / H * CAMH, tAt = function (D) { var y = g.hor + cK / D; return Math.max(0.1, Math.min(0.97, (E.yb - y) / Math.max(1e-3, E.yb - E.ya))); };
+    var tS = tAt(E.dS), tM = Math.max(tS + 0.01, tAt((E.dS + 45) / 2));
     var col = S.ec.c, top = S.ec.a, gr = function (m) {
       var q = x.createLinearGradient(0, E.yb * H, 0, E.ya * H), e = 0.34 * E.st;
-      q.addColorStop(0, rgba(col, top * m * 0.55)); q.addColorStop(0.08, rgba(col, top * m)); q.addColorStop(0.55, rgba(col, top * m * (0.55 + 0.35 * E.st)));
-      q.addColorStop(0.82, rgba(col, top * m * (0.2 + 1.4 * e))); q.addColorStop(1, rgba(col, 0)); return q;
+      q.addColorStop(0, rgba(col, top * m * 0.55)); q.addColorStop(0.08, rgba(col, top * m));
+      if (E.st > 0.5) { q.addColorStop(0.55, rgba(col, top * m * (0.55 + 0.35 * E.st))); q.addColorStop(0.82, rgba(col, top * m * (0.2 + 1.4 * e))); }
+      else { q.addColorStop(Math.max(0.09, tS), rgba(col, top * m * 0.92)); q.addColorStop(Math.min(0.99, tM), rgba(col, top * m * 0.45)); }
+      q.addColorStop(1, rgba(col, 0)); return q;
     };
     var side = function (s, w, first) {
       for (var n = 0; n <= N; n++) { var q = s < 0 ? n : N - n, px = (c[q] + s * w * k * (ys[q] - g.hor)) * W; if (first && !n) x.moveTo(px, ys[q] * H); else x.lineTo(px, ys[q] * H); }
@@ -1395,6 +1401,15 @@ body.dim #flash{z-index:32}
     // năm lớp lồng nhau cho mép mềm
     [[1.14, 0.12], [1.07, 0.2], [1, 0.3], [0.93, 0.32], [0.86, 0.32]].forEach(function (p) {
       x.beginPath(); side(-1, p[0], true); side(1, p[0], false); x.closePath(); x.fillStyle = gr(p[1]); x.fill();
+    });
+    // viền hai bên dải: dễ thấy trên đường bê tông sáng; ban đêm nhẹ hơn
+    var lw = Math.max(1.5, W / 300);
+    [[-1, 1], [1, 1]].forEach(function (p) {
+      for (var i2 = 0; i2 < 2; i2++) {
+        x.beginPath(); for (var n2 = 0; n2 <= N; n2++) { var px2 = (c[n2] + p[0] * k * (ys[n2] - g.hor)) * W; if (!n2) x.moveTo(px2, ys[n2] * H); else x.lineTo(px2, ys[n2] * H); }
+        x.lineWidth = i2 ? lw : lw * 2.4; x.lineCap = 'round'; x.lineJoin = 'round';
+        x.strokeStyle = i2 ? gr(1.5) : 'rgba(0,0,0,' + (S.sNight ? 0.12 : 0.22) * Math.min(1, top / 0.6) + ')'; x.stroke();
+      }
     });
   }
   function rRect(x, l, t, w, h, r) {
@@ -1493,6 +1508,7 @@ body.dim #flash{z-index:32}
       if (el.type === 'checkbox') el.checked = !!cfg[k]; else el.value = String(cfg[k]);
     });
     $('horR').value = HOR(); $('hoodR').value = HOOD();
+    var hT = heatNow(); if (hT) $('heatTxt').textContent = 'Theo nhiệt độ thật của máy, lúc này ' + String(Math.round(hT.c * 10) / 10).replace('.', ',') + '°. Tắt camera khi tới ' + TC.hot + '°, bật lại khi còn ' + TC.back + '°';
     carTxt();
     $('set').classList.add('show');
     dashInfo();
@@ -1928,7 +1944,9 @@ body.dim #flash{z-index:32}
     var W = vw(), H = vh(); SW = H > W ? Math.round(Math.min(1.34, Math.max(1, W / 720)) * 320) : 320; var SH = Math.round(SW * H / W);
     if (sc.width !== SW || sc.height !== SH) { sc.width = SW; sc.height = SH; }
     var spv = speed();
-    if (spv != null && spv < 5 / 3.6) { S.sv = []; S.ovV = []; S.kzV = []; S.tnV = []; return; }
+    if (spv != null && spv < 5 / 3.6) { S.sv = []; S.ovV = []; S.kzV = []; S.tnV = []; S.sT = now; return; }
+    // quãng đường đã chạy (m), để biết đã qua biển vừa báo chưa
+    S.odo = (S.odo || 0) + (spv != null && S.sT ? spv * Math.min(1.5, (now - S.sT) / 1000) : 0); S.sT = now;
     if (fz.width !== W || fz.height !== H) { fz.width = W; fz.height = H; }
     fzx.drawImage(S.el, 0, 0, W, H); S.fz = fz; S.fzT = Date.now();
     sx.drawImage(fz, 0, 0, SW, SH);
@@ -2409,10 +2427,15 @@ body.dim #flash{z-index:32}
       if (ne * 2 >= L) kdcOk(0, now); else if (ne === 0) kdcOk(1, now);
     }
   }
-  function kdcOk(u, now) {
-    var isNew = u !== S.kzU || now - S.kzT > 60000;
+  // cùng loại biển khu dân cư: là biển mới khi xe đã chạy qua chỗ biển vừa báo (ước khoảng cách theo cỡ biển lúc báo), hoặc sau 60 giây
+  function kdcNew(u, now) {
+    var A = S.kzA, o = S.odo || 0, isNew = u !== S.kzU || now - S.kzT > 60000 || !!(A && A.u === u && A.dd > 0 && o - A.o > A.dd);
     S.kzU = u; S.kzT = now;
-    if (!isNew) return;
+    if (isNew) { var b = S.kzB, W = vw(), LS = Math.max(W, vh()) || 1; S.kzA = { u: u, o: o, dd: b && b.w > 0 && W ? Math.min(80, 1.0 * cfg.fNorm * LS / (b.w * W)) + 4 : 0 }; }
+    return isNew;
+  }
+  function kdcOk(u, now) {
+    if (!kdcNew(u, now)) return;
     postAll($('gofa').contentWindow, signMsg({ gofaZone: u ? 1 : 2 }, S.kzB, 1.0, now), 3);
     var el = $('kzs');
     if (!el) {
@@ -2660,7 +2683,7 @@ body.dim #flash{z-index:32}
 
   // ---------- 🌡 Chống nóng: máy nóng thì tự tắt camera, mát lại tự bật ----------
   // Trình duyệt không cho đọc nhiệt độ. Khi nóng, điện thoại tự hạ xung CPU/GPU → mỗi lần nhận diện chậm hẳn so với lúc mát.
-  var HEAT = { base: +(localStorage.getItem('gofacam_heatBase') || 0), off: false, timer: null, n: 0, t0: 0, hotSince: 0, warm: false, lastOff: 0, press: '' };
+  var HEAT = { base: 0, base0: +(localStorage.getItem('gofacam_heatBase2') || 0), bs: [], off: false, timer: null, n: 0, t0: 0, hotSince: 0, warm: false, lastOff: 0, press: '', chT: 0, chN: 0, toastT: -1e12 };
   try {
     if (window.PressureObserver) {
       new PressureObserver(function (rs) { var r = rs[rs.length - 1]; HEAT.press = r ? r.state : ''; }).observe('cpu', { sampleInterval: 2000 }).catch(function () {});
@@ -2672,27 +2695,81 @@ body.dim #flash{z-index:32}
       camApply(tr, low ? { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 10, max: 12 } } : camRes());
     } catch (e) {}
   }
+  // mức nóng của máy: 0 mát, 1 hơi nóng, 2 nóng thật. Chỉ hàm này quyết định mức nóng.
+  // HEAT.ext (nếu có, vd nhiệt độ pin thật từ app Android) trả 0/1/2 thì dùng luôn; trả null thì đoán theo tốc độ nhận diện như dưới
+  function heatLevel(b) {
+    if (typeof HEAT.ext === 'function') { try { var e = HEAT.ext(); if (e === 0 || e === 1 || e === 2) return e; } catch (x) {} }
+    var p = HEAT.press, d = S.detMs;
+    if (p === 'serious' || p === 'critical' || d > Math.max(b * 2.3, b + 260)) return 2;
+    // đang hơi nóng: phải giảm rõ mới tính là mát lại
+    if (HEAT.warm) return d > Math.max(b * 1.3, b + 70) || (p === 'fair' && d > b * 1.15) ? 1 : 0;
+    return d > Math.max(b * 1.6, b + 140) ? 1 : 0;
+  }
+  // Nhiệt độ thật từ bản cài 1.3: {c: độ pin, s: mức nóng Android 0..6, -1 = không có}; null = không đọc được, vẫn đoán như cũ
+  // Mốc: pin lithium chỉ nên sạc tới 45 độ (Battery University BU-410); mức 3 của Android = máy đang giảm sức mạnh vì nóng
+  var TC = { warm: 43, warmOff: 41.5, hot: 46, max: 48, back: 44 };
+  function heatNow() {
+    try {
+      if (!NATIVE || typeof NATIVE.heat !== 'function') return null;
+      var o = JSON.parse(NATIVE.heat()), c = o.t / 10;
+      return c > 0 && c < 100 ? { c: c, s: typeof o.s === 'number' ? o.s : -1 } : null;
+    } catch (e) { return null; }
+  }
+  function heatReal() {
+    if (!cfg.heat || !S.on) return;
+    var h = heatNow(); if (!h) return;
+    var now = Date.now(), rat = h.s >= 4 || h.c >= TC.max;
+    if (now - HEAT.t0 < 20000) return;
+    var hot = h.s >= 3 || h.c >= TC.hot;
+    var warm = h.s >= 2 || h.c >= (HEAT.warm ? TC.warmOff : TC.warm);
+    if (warm) HEAT.warmT = now;
+    // hết ấm phải kéo dài 3 phút mới trả lại hình nét, để máy không đổi qua đổi lại
+    if (HEAT.warm && !warm && now - (HEAT.warmT || 0) < 180000) warm = true;
+    if (warm !== HEAT.warm) {
+      HEAT.warm = warm; heatSetRes(warm);
+      if (warm && now - (HEAT.sayT || 0) > 900000) { HEAT.sayT = now; toast('🌡 Máy ' + Math.round(h.c) + '° – camera giảm số hình mỗi giây cho đỡ nóng', 3000); }
+    }
+    if (hot && (rat || now > (HEAT.grace || 0))) { if (!HEAT.hotSince) HEAT.hotSince = now; } else HEAT.hotSince = 0;
+    if (HEAT.hotSince && now - HEAT.hotSince >= 30000) {
+      heatOff();
+      if (S.on) HEAT.grace = now + 180000; // mới ngừng ghi video: chờ 3 phút xem có mát không rồi mới tắt camera
+    }
+  }
+  setInterval(heatReal, 10000);
   function heatCheck() {
+    if (heatNow()) return; // có nhiệt độ thật thì không đoán
     if (!cfg.heat || !S.on || !S.detMs) return;
     var now = Date.now(), up = now - HEAT.t0;
     if (up < 20000) return;
+    // mức chuẩn lúc mát: trung vị thời gian nhận diện trong 20–120 giây đầu lần mở này; không dùng số nhanh nhất từng có
     if (up < 120000 && !HEAT.n) {
-      if (!HEAT.base || S.detMs < HEAT.base) { HEAT.base = S.detMs; try { localStorage.setItem('gofacam_heatBase', String(Math.round(S.detMs))); } catch (e) {} }
+      HEAT.bs.push(S.detMs);
+      if (HEAT.bs.length >= 8) {
+        var q = HEAT.bs.slice().sort(function (a, c) { return a - c; }), md = q[q.length >> 1], b0 = HEAT.base0;
+        HEAT.base = b0 ? Math.min(md, b0 * 1.3) : md;
+        if (!b0 || md <= b0 * 1.3) { HEAT.base0 = b0 ? Math.round(b0 * 0.5 + md * 0.5) : Math.round(md); try { localStorage.setItem('gofacam_heatBase2', String(HEAT.base0)); } catch (e) {} }
+      }
     }
-    var b = Math.max(40, HEAT.base || S.detMs);
+    var b = Math.max(40, HEAT.base || HEAT.base0 || S.detMs), lv = heatLevel(b), want = lv >= 1;
     var hotP = HEAT.press === 'serious' || HEAT.press === 'critical';
-    var hot = hotP || S.detMs > Math.max(b * 2.3, b + 260);
-    var warm = HEAT.press === 'fair' || S.detMs > Math.max(b * 1.6, b + 140);
-    if (warm !== HEAT.warm) { HEAT.warm = warm; heatSetRes(warm); if (warm) toast('🌡 Máy hơi nóng – camera giảm số hình mỗi giây cho đỡ nóng', 3000); }
-    if (hot) { if (!HEAT.hotSince) HEAT.hotSince = now; } else HEAT.hotSince = 0;
+    // đổi giữa mát / hơi nóng chỉ khi kéo dài (nóng 30 giây, mát 60 giây, ít nhất 3 lần đo); giảm hình lặng lẽ, chỉ báo 1 lần mỗi 15 phút
+    if (want !== HEAT.warm) {
+      if (!HEAT.chT) { HEAT.chT = now; HEAT.chN = 0; }
+      HEAT.chN++;
+      if (now - HEAT.chT >= (want ? 30000 : 60000) && HEAT.chN >= 3) {
+        HEAT.warm = want; HEAT.chT = 0; heatSetRes(want);
+        if (want && now - HEAT.toastT > 900000) { HEAT.toastT = now; toast('🌡 Máy hơi nóng – camera giảm số hình mỗi giây cho đỡ nóng', 3000); }
+      }
+    } else HEAT.chT = 0;
+    if (lv === 2) { if (!HEAT.hotSince) HEAT.hotSince = now; } else HEAT.hotSince = 0;
     if (HEAT.hotSince && now - HEAT.hotSince > (hotP ? 20000 : 40000)) heatOff();
   }
   function heatOff() {
     var now = Date.now();
     if (cfg.dashAll && DASH.rec) {
-      DASH.hold = now + 600000; dashStop(); HEAT.hotSince = 0;
-      clearTimeout(DASH.holdT); DASH.holdT = setTimeout(dashStart, 601000);
-      toast('🌡 Máy nóng – tạm ngừng ghi video 10 phút, camera vẫn cảnh báo', 5000);
+      DASH.hold = now + 180000; dashStop(); HEAT.hotSince = 0;
+      clearTimeout(DASH.holdT); DASH.holdT = setTimeout(dashStart, 181000);
+      toast('🌡 Máy nóng – tạm ngừng ghi video 3 phút, camera vẫn cảnh báo', 5000);
       return;
     }
     HEAT.n = now - HEAT.lastOff < 15 * 60000 ? Math.min(HEAT.n + 1, 4) : 1;
@@ -2700,7 +2777,8 @@ body.dim #flash{z-index:32}
     var mins = [0, 3, 5, 8, 12][HEAT.n];
     camStop('heat');
     HEAT.off = true; HEAT.until = now + mins * 60000;
-    speak('Máy đang nóng, tạm tắt camera ' + mins + ' phút cho mát');
+    var hN = heatNow(), hC = hN && hN.c >= TC.hot ? ' ' + Math.round(hN.c) + ' độ' : '';
+    speak('Máy đang nóng' + hC + ', tạm tắt camera ' + mins + ' phút cho mát');
     toast('🌡 Máy nóng – tạm tắt camera ' + mins + ' phút, mát lại sẽ tự bật', 6000);
     var b = $('camBtn'); b.textContent = '🌡'; b.className = 'l2';
     HEAT.timer = setTimeout(heatOn, mins * 60000);
@@ -2708,7 +2786,8 @@ body.dim #flash{z-index:32}
   function heatOn() {
     HEAT.timer = null;
     if (!HEAT.off || !EN || !cfg.heat) { HEAT.off = false; return; }
-    if (HEAT.press === 'serious' || HEAT.press === 'critical') { HEAT.timer = setTimeout(heatOn, 60000); return; }
+    var hB = heatNow();
+    if (hB ? hB.s >= 3 || hB.c > TC.back : HEAT.press === 'serious' || HEAT.press === 'critical') { HEAT.until = Date.now() + 60000; HEAT.timer = setTimeout(heatOn, 60000); return; }
     HEAT.off = false;
     toast('🌡 Máy đã mát – bật lại camera', 3000);
     speak('Máy đã mát, bật lại camera');
@@ -3264,6 +3343,11 @@ body.dim #flash{z-index:32}
     } else DASH.hiT = 0;
   }
   function dashMark(why) {
+    if (why === 'Bấm Lưu' && !cfg.dash) {
+      if (Date.now() - (DASH.ask || 0) > 6000) { DASH.ask = Date.now(); toast('Camera chưa ghi video. Bấm lần nữa để tự lưu cả chuyến đi', 5000); return; }
+      DASH.ask = 0; cfg.dash = cfg.dashAll = 1; save(); dashStart(); toast('🔴 Đã bật, xe chạy là tự lưu video', 3500); return;
+    }
+    if (why === 'Bấm Lưu' && !DASH.rec && !DASH.segs.length && Date.now() < (DASH.hold || 0)) { toast('🌡 Máy nóng, ' + Math.ceil((DASH.hold - Date.now()) / 60000) + ' phút nữa ghi lại', 3500); return; }
     if (!DASH.rec && !DASH.segs.length) {
       if (why === 'Bấm Lưu') toast(cfg.dash ? 'Camera hành trình chưa ghi – bật camera 📷 trước' : 'Bật "Ghi vòng như camera hành trình" trong ⚙ trước', 3500);
       return;
@@ -3324,10 +3408,10 @@ body.dim #flash{z-index:32}
   }
   function dashUi() {
     var b = $('dashBtn'); if (!b) return;
-    var on = !!(DASH.rec || DASH.ev);
-    b.classList.toggle('show', on);
+    var pau = !!cfg.dash && S.on && Date.now() < (DASH.hold || 0), off = S.on && !cfg.dash && !DASH.ev && !!window.MediaRecorder, on = !!(DASH.rec || DASH.ev || pau || off);
+    b.classList.toggle('show', on); b.classList.toggle('off', off);
     b.classList.toggle('hold', !!DASH.ev);
-    $('dashTxt').textContent = DASH.ev ? '⏳ Đang lưu' : cfg.dashAll ? (DASH.full ? '⚠ Máy đầy' : '💾 Tự lưu') : '💾 Lưu';
+    $('dashTxt').textContent = DASH.ev ? '⏳ Đang lưu' : off ? 'Chưa ghi' : pau ? '🌡 Ngừng ghi' : cfg.dashAll ? (DASH.full ? '⚠ Máy đầy' : '💾 Tự lưu') : '💾 Lưu';
   }
   function dashInfo() {
     var el = $('dashN'); if (!el) return;
@@ -3336,7 +3420,7 @@ body.dim #flash{z-index:32}
       D.forEach(function (x) { tot += x.size || 0; });
       el.textContent = D.length + ' đoạn · ' + mb(tot) + ' / ' + ((+cfg.dashCap || 1024) / 1024).toString().replace('.', ',') + ' GB';
     }).catch(function () { el.textContent = '?'; });
-    $('dashNet').textContent = (cfg.dash ? (Date.now() < (DASH.hold || 0) ? '🌡 Máy nóng, tạm ngừng ghi' : DASH.rec ? (cfg.dashAll ? '🔴 Đang ghi, tự lưu cả chuyến' : '🔴 Đang ghi vòng') : 'Bật camera 📷 là ghi') : 'Đang tắt') + ' · Mạng: ' + (wifiStrict() ? 'Wi-Fi' : navigator.connection && navigator.connection.type ? '4G/5G' : 'chưa rõ (chỉ đẩy khi máy báo Wi-Fi)');
+    $('dashNet').textContent = (cfg.dash ? (Date.now() < (DASH.hold || 0) ? '🌡 Máy nóng, tạm ngừng ghi' : DASH.rec ? (cfg.dashAll ? '🔴 Đang ghi, tự lưu cả chuyến' : '🔴 Đang ghi vòng') : 'Bật camera 📷 là ghi') : 'Đang tắt') + ' · Mạng: ' + (wifiStrict() ? 'Wi-Fi' : navigator.connection && navigator.connection.type === 'cellular' ? '4G/5G' : 'chưa rõ (chỉ đẩy khi máy báo Wi-Fi)');
   }
   // ---------- 📁 Chọn Drive lưu video hành trình ----------
   // Mặc định: Drive của app (qua GOFA). Drive khác: gọi thẳng đoạn mã nhận video cài ở tài khoản Google đó. Mã nối chỉ nằm trong localStorage của máy
@@ -3450,6 +3534,8 @@ body.dim #flash{z-index:32}
   $('dashView').onclick = function () { closeSet(); libOpen(); };
   try { if (navigator.connection) navigator.connection.addEventListener('change', function () { setTimeout(dashUp, 5000); }); } catch (e) {}
   setInterval(dashUp, 120000);
+  // lỡ ngừng ghi mà không ai bật lại (đổi khung hình, bộ ghi bận) thì tự ghi tiếp
+  setInterval(function () { if (!DASH.rec && !DASH.stopping && (DASH.errN || 0) <= 5 && dashWant() && Date.now() > (DASH.wdT || 0)) { dashStart(); if (!DASH.rec) DASH.wdT = Date.now() + 300000; } }, 15000);
   setTimeout(dashUp, 20000);
   function upQueue(id) { UPS.force[id] = 1; delete UPS.err[id]; upTick(); }
   // Đã gỡ quay video lỗi: không tự gửi video lên Drive nữa
