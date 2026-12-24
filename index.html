@@ -1550,6 +1550,8 @@ body.dim #flash{z-index:32}
     var v = gOk ? gb.v : bOk ? best.v : 0;
     // rất chắc (cả 2 cách cùng số, điểm cao): 1 lần thấy là đủ
     if (v && bOk && gOk && gb.s > 0.65 && gb.s - gs > 0.12) readDigits.c = 1;
+    // đọc khá chắc bằng cả 2 cách so mẫu (hoặc xám rõ mà nhị phân không nói số khác): dùng khi biển sắp ra khỏi khung
+    readDigits.q = !!(v && gOk && gb.s >= 0.5 && gb.s - gs >= 0.1 && !(best.v > 0 && best.v !== gb.v));
     return v;
   }
   // vòng đỏ khép kín: từ tâm đi ra 16 hướng, hướng nào cũng gặp viền đỏ
@@ -1643,13 +1645,18 @@ body.dim #flash{z-index:32}
     // xét 1 khung vòng đỏ (cả khi tách từ 2 biển gắn sát nhau trên cùng cột)
     function cand(x0, y0, x1, y1, cnt) {
       var w = x1 - x0 + 1, h = y1 - y0 + 1;
+        // biển xa lề ra khỏi khung khi còn nhỏ (chỉ kịp đọc 1 lần): vòng đỏ chạm mép phải/trên ngay sau 1 lần đọc khá chắc ở gần đó thì lần đọc đó được thêm phiếu
+        var SL = S.sLast;
+        if (SL && SL.ok && !SL.used && cnt >= 15 && now - SL.t < 900 && (x1 > SW - 2 ? SL.x1 > 0.8 : y0 < 1 ? SL.y < 0.25 : 0) && Math.abs((y0 + h / 2) / SH - SL.cy) < Math.max(SL.h, h / SH) * 1.5) { SL.used = 1; S.sv.push({ v: SL.v, t: now, x: SL.cx, y: SL.cy, c: 1.34 }); }
         // ảnh chẩn đoán: vòng đỏ bị loại trước khi đọc số (để lần sau xem biển bị bỏ sót vì sao)
         var dgB = cnt >= 15 && w >= 8 && h >= 8 && w <= SW * 0.5 && w / h >= 0.6 && w / h <= 1.6 && cnt / (w * h) >= 0.1 && cnt / (w * h) <= 0.65 && y1 < yM * 0.85 && !onDet(x0 / SW, y0 / SH, w / SW, h / SH) ? { x: x0 / SW, y: y0 / SH, w: w / SW, h: h / SH } : null;
         if (cnt < 25 || w < 10 || h < 10 || w > SW * 0.5) { if (dgB && w >= 9 && h >= 9) snap('do-nho', dgB); return; }
         var ar = w / h, fill = cnt / (w * h);
         if (ar < 0.7 || ar > 1.4 || fill < 0.12 || fill > 0.6) { if (dgB) snap('do-dang', dgB); return; }
         if (w < 12 || h < 12) { if (dgB) snap('do-nho', dgB); return; }
-        if (x0 < 1 || y0 < 1 || x1 > SW - 2 || y1 > yM - 2) { if (dgB) snap('do-mep', dgB); return; }
+        if (x0 < 1 || y0 < 1 || x1 > SW - 2 || y1 > yM - 2) {
+          if (dgB) snap('do-mep', dgB); return;
+        }
         if (!ringOk(mask, x0, y0, w, h, yM)) { if (dgB) snap('do-vong', dgB); return; }
         var red = 0, br = 0, tot = 0, wh = 0, whT = night ? 70 : 110, brT = night ? 55 : 100; if (sun) { var LQ = []; for (var yq = Math.round(y0 + h * 0.3); yq < y0 + h * 0.7; yq++) for (var xq = Math.round(x0 + w * 0.3); xq < x0 + w * 0.7; xq++) LQ.push(lum(d, (yq * SW + xq) * 4)); LQ.sort(function (a, b) { return a - b; }); var p75 = LQ[Math.floor(LQ.length * 0.75)] || 0; if (p75 < 125) { whT = Math.max(55, p75 * 0.85); brT = Math.max(42, p75 * 0.55); } }
         for (var yy = Math.round(y0 + h * 0.3); yy < y0 + h * 0.7; yy++) for (var xx = Math.round(x0 + w * 0.3); xx < x0 + w * 0.7; xx++) {
@@ -1671,6 +1678,7 @@ body.dim #flash{z-index:32}
         var v = readDigits(x0, y0, w, h, W / SW);
         snap(v > 0 ? 'tocdo-' + v : v < 0 ? 'taitrong' : 'vongdo', { x: nx, y: ny, w: w / SW, h: h / SH });
         if (v < 0) { S.nsB = { x: nx + w / SW / 2, y: ny + h / SH / 2, w: w / SW, h: h / SH, t: now }; return; }
+        if (v) S.sLast = { v: v, t: now, ok: readDigits.q && !readDigits.c, x1: nx + w / SW, y: ny, cx: nx + w / SW / 2, cy: ny + h / SH / 2, h: h / SH };
         if (v) { S.sDbg.ok++; S.sBox = { x: nx, y: ny, w: w / SW, h: h / SH, v: v, t: now }; S.sv.push({ v: v, t: now, x: nx + w / SW / 2, y: ny + h / SH / 2, c: readDigits.c ? 2 : w < 18 ? 0.67 : 1 }); }
     }
     for (i = 0; i < n && found < 12; i++) {
@@ -2087,7 +2095,8 @@ body.dim #flash{z-index:32}
     }
     }
     // biển vào nhỏ quá (dưới 16 điểm ảnh) chưa phân biệt được với bảng tên xanh: chờ thấy to hơn mới tính
-    if (hit === 1 && S.kzB && S.kzB.w * SW < 16 && !hint) hit = 0;
+    // ...trừ khi biển đã sát mép phải (biển đặt xa lề, sắp ra khỏi khung nên không kịp to hơn)
+    if (hit === 1 && S.kzB && S.kzB.w * SW < 16 && !hint && S.kzB.cx + S.kzB.w / 2 < 0.88) hit = 0;
     if (hit) { S.kzV.push({ t: now, end: hit === 2 }); if (kdcCheck.q && hit === 2) S.kzV.push({ t: now, end: true }); }
     while (S.kzV.length && now - S.kzV[0].t > 4000) S.kzV.shift();
     if (hint && hit && (hit === 2 ? 0 : 1) === hint.u) { S.kzV = []; S.kzHint = null; kdcOk(hint.u, now); return; }
