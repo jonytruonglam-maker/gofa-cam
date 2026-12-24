@@ -26,7 +26,11 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0b1d26;font-family:sy
 #sub{font-size:11px;text-align:right;opacity:.9;line-height:1.25}
 #tools{position:absolute;right:3px;top:3px;display:flex;gap:3px}
 #tools button{width:28px;height:28px;border-radius:8px;border:0;background:rgba(0,0,0,.55);color:#fff;font-size:15px;padding:0}
-#stat{position:absolute;left:4px;top:4px;right:96px;font-size:11px;color:#fff;text-shadow:0 1px 2px #000;pointer-events:none}
+#tools{transition:opacity .35s}
+#tools.hid{opacity:0;pointer-events:none}
+#tSo{position:absolute;left:3px;top:3px;width:30px;height:30px;border-radius:8px;border:0;background:rgba(0,0,0,.45);padding:0;display:flex;align-items:center;justify-content:center}
+#tSo::after{content:'';position:absolute;inset:-3px -14px -14px -3px}
+#stat{position:absolute;left:4px;top:36px;right:8px;font-size:11px;color:#fff;text-shadow:0 1px 2px #000;pointer-events:none}
 #dimV{position:fixed;inset:0;z-index:31;background:#000;display:none;flex-direction:column;align-items:center;justify-content:center;color:#46565c;text-align:center;font-size:13px;line-height:1.5;padding:0 24px;user-select:none}
 #dimV.show{display:flex}
 #dimSp{font:800 64px system-ui,Roboto,Arial;color:#34444a;line-height:1;margin-bottom:12px}
@@ -93,6 +97,7 @@ body.dim #flash{z-index:32}
   <div id="crop"><div id="media"><canvas id="ov"></canvas></div></div>
     <div id="stat"></div>
     <div id="tools"><button id="tBig" title="Phóng to/thu nhỏ">⤢</button><button id="tDim" title="Tối màn hình">🌙</button><button id="tSet" title="Cài đặt">⚙</button><button id="tOff" title="Tắt camera">✕</button></div>
+    <button id="tSo" title="Đổi: xe + biển / chỉ biển"></button>
     <div id="hud"><div id="dist">—</div><div id="sub"></div></div>
 </div>
 <div id="recBtn" title="Video lỗi: quay và lưu" style="display:none">🎞</div>
@@ -117,6 +122,7 @@ body.dim #flash{z-index:32}
 <div id="set"><div id="setIn">
   <h3>📷 Camera cảnh báo <button class="btn g" id="setClose">Đóng</button></h3>
   <div class="row"><div>🔊 Thử giọng nói<small>Bấm để nghe thử – không có tiếng thì làm theo hướng dẫn hiện ra</small></div><button class="btn g" id="setTest">Nghe thử</button></div>
+  <div class="row"><div>Chỉ đọc biển báo<small>Bật: ngừng hẳn nhận diện xe, người, làn đường và mọi cảnh báo về xe, đỡ tải cho máy. Biển báo, khu dân cư và camera hành trình vẫn chạy. Tắt: các mục dưới đây trở lại như anh đã chọn. Có nút ở góc trên bên trái khung camera</small></div><input type="checkbox" class="sw" data-k="only"></div>
   <h4>Xe phía trước</h4>
   <div class="row"><div>Cảnh báo khoảng cách / sắp đụng<small>Kêu gấp khi xe trước tới gần nhanh</small></div><input type="checkbox" class="sw" data-k="fcw"></div>
   <div class="row"><div>Dưới 60 km/h: nhắc khi cách xe trước dưới<small>Từ 60 km/h app dùng mốc Thông tư 38/2024: 35 m (60 km/h), 55 m (đến 80), 70 m (đến 100), 100 m (đến 120)</small></div><select data-k="hw"><option value="0.7">0,7 giây</option><option value="1">1 giây</option><option value="1.5">1,5 giây</option><option value="2">2 giây</option></select></div>
@@ -322,7 +328,7 @@ body.dim #flash{z-index:32}
   function $(id) { return document.getElementById(id); }
 
   // ---------- Cài đặt ----------
-  var DEF = { heat: 1, up: 1, upWifi: 1, fcw: 1, hw: 1, go: 1, ldw: 1, ldwMin: 50, voice: 1, beep: 1, draw: 1, fNorm: 0.69, cx: 0.5, hor2: 0, hood: 0, big: 0, sign: 1, kdc: 1, ovt: 1, turn: 1, snap: 1, blur: 1, opp: 1, tl: 1, ped: 1, acal: 1, eco: 1, crop: 1, size: 0, cool: 1, dim: 0, dash: 0, dashAll: 0, dashG: 1, dashCap: 1024, dashUp: 1, ageo: 1, carW: 1.7, carOff: 0 };
+  var DEF = { heat: 1, up: 1, upWifi: 1, fcw: 1, hw: 1, go: 1, ldw: 1, ldwMin: 50, voice: 1, beep: 1, draw: 1, fNorm: 0.69, cx: 0.5, hor2: 0, hood: 0, big: 0, sign: 1, kdc: 1, ovt: 1, turn: 1, snap: 1, blur: 1, opp: 1, tl: 1, ped: 1, acal: 1, eco: 1, crop: 1, size: 0, cool: 1, dim: 0, dash: 0, dashAll: 0, dashG: 1, dashCap: 1024, dashUp: 1, ageo: 1, carW: 1.7, carOff: 0, only: 0 };
   function HOR() { return cfg.hor2 || S.ah || (vh() > vw() ? 0.36 : 0.45); }
   function HOOD() { var h = cfg.hood || (vh() > vw() ? 0.52 : 0.88); return Math.max(h, HOR() + 0.1); }
   var cfg = Object.assign({}, DEF);
@@ -471,7 +477,7 @@ body.dim #flash{z-index:32}
       return cocoSsd.load({ base: 'lite_mobilenet_v2' });
     }).then(function (m) {
       S.model = m; S.loading = false; stat('');
-      toast('Đã sẵn sàng nhận diện xe');
+      if (!cfg.only) toast('Đã sẵn sàng nhận diện xe');
     }).catch(function (e) {
       S.loading = false;
       stat('Không tải được bộ nhận diện (mạng?) – bấm 📷 thử lại');
@@ -526,6 +532,7 @@ body.dim #flash{z-index:32}
     loadModel();
     S.geo = null; S.pedBox = null; S.hist = []; S.lead = null; S.lanes = { L: null, R: null }; S.lsm = null; S.lcf = null; S.ptrk = []; S.vtrk = []; S.qBad = 0; S.blurOn = false;
     S.sv = []; S.ovV = []; S.ovE = []; S.kzV = []; S.tnV = []; S.kzN = 0; S.sDbg = { ring: 0, ok: 0, notSpeed: 0 }; S.cal = []; S.calStop = 0; S.stillT = 0; S.tlRed = 0; S.tlG = 0; S.tls = []; detLoop(); laneLoop(); drawLoop(); signLoop(); dimApply(); dashStart(); S.posHint = 0; posGuide();
+    S.soT = 0; S.soP = null; soUi(); if (cfg.only) setTimeout(function () { if (S.on && cfg.only) toast('Đang ở chế độ chỉ đọc biển báo, không cảnh báo xe', 4000); }, 5500);
     if (!localStorage.getItem('gofacam_hint')) {
       toast('Gắn điện thoại lên kính lái, camera sau nhìn thẳng ra đường', 5000);
       try { localStorage.setItem('gofacam_hint', '1'); } catch (e) {}
@@ -628,7 +635,7 @@ body.dim #flash{z-index:32}
     b.classList.toggle('show', !!v);
     b.classList.remove('big');
     b.style.width = ['172px', 'min(64vw,300px)', 'min(78vw,560px)'][cfg.size || 0];
-    if (v) setTimeout(fitBox, 50);
+    if (v) { setTimeout(fitBox, 50); toolsShow(); }
   }
   function fitBox() {
     var b = $('camBox');
@@ -665,11 +672,12 @@ body.dim #flash{z-index:32}
   // ---------- Nhận diện xe + khoảng cách ----------
   async function detLoop() {
     if (!S.on) return;
+    if (cfg.only) { soIdle(); setTimeout(detLoop, 1000); return; }
     var t0 = performance.now();
     if (S.model && ready()) {
       try {
         var r = await S.model.detect(S.el, 20, 0.4);
-        onDets(r, Date.now());
+        if (S.on && !cfg.only) onDets(r, Date.now());
       } catch (e) {}
       var dt = performance.now() - t0;
       S.detMs = S.detMs ? S.detMs * 0.8 + dt * 0.2 : dt;
@@ -1128,6 +1136,7 @@ body.dim #flash{z-index:32}
   var LW = 160, lc = document.createElement('canvas'), lx = lc.getContext('2d', { willReadFrequently: true });
   function laneLoop() {
     if (!S.on) return;
+    if (cfg.only) { setTimeout(laneLoop, 500); return; }
     var t0 = performance.now();
     try { if (ready()) laneStep(Date.now()); } catch (e) {}
     var dt = performance.now() - t0;
@@ -1329,7 +1338,7 @@ body.dim #flash{z-index:32}
       if (S.sBox && Date.now() - S.sBox.t < 800) { x.strokeStyle = '#ffd23f'; x.lineWidth = lw * 2; x.strokeRect(S.sBox.x * W, S.sBox.y * H, S.sBox.w * W, S.sBox.h * H); }
       x.font = '700 ' + Math.round(lw * 9) + 'px system-ui,Arial';
       egoCol(dtD);
-      if (geoOn()) egoDraw(x, W, H, dtD); else S.eg = null;
+      if (geoOn() && !cfg.only) egoDraw(x, W, H, dtD); else S.eg = null;
       // chỉ vẽ xe đang bám (và người đi bộ / xe đạp đang được báo)
       if (S.lead) boxDraw(x, S.lead, W, H, lw, 'ebL', S.ec.c, dtD, Math.round(S.lead.dS || S.lead.d) + ' m'); else S.ebL = null;
       if (S.pedBox && Date.now() - S.pedT < 1200 && S.pedBox !== S.lead) boxDraw(x, S.pedBox, W, H, lw, 'ebP', EGOC[2], dtD, ''); else S.ebP = null;
@@ -1338,9 +1347,10 @@ body.dim #flash{z-index:32}
     var L = S.lead, dist = $('dist');
     dist.textContent = L ? Math.round(L.dS || L.d) + ' m' : (S.model ? '—' : '…');
     dist.className = L ? 'l' + S.lvl : '';
+    if (cfg.only) { dist.textContent = ''; dist.className = ''; }
     var v = speed();
     var ln = (S.lanes.L ? 1 : 0) + (S.lanes.R ? 1 : 0);
-    $('sub').innerHTML = (L ? NAME[L.cls] + '<br>' : '') + (v != null ? Math.round(v * 3.6) + ' km/h' : 'chờ GPS') + (lawDist(v) ? ' · cần ≥' + lawDist(v) + 'm' : '') + (S.blurOn ? ' · hình mờ, tạm ngưng' : ' · làn ' + (ln === 2 && S.laneOk ? '✔' : ln ? '½' : '✖')) + (S.ecoWhy ? ' · 🐢 ' + S.ecoWhy : '');
+    $('sub').innerHTML = (L ? NAME[L.cls] + '<br>' : '') + (v != null ? Math.round(v * 3.6) + ' km/h' : 'chờ GPS') + (lawDist(v) && !cfg.only ? ' · cần ≥' + lawDist(v) + 'm' : '') + (cfg.only ? '' : S.blurOn ? ' · hình mờ, tạm ngưng' : ' · làn ' + (ln === 2 && S.laneOk ? '✔' : ln ? '½' : '✖')) + (S.ecoWhy ? ' · 🐢 ' + S.ecoWhy : '');
     if (S.setOpen) {
       $('info').textContent = 'Nhận diện: ' + (S.model ? Math.round(S.detMs) + ' ms/lần' : S.loading ? 'đang tải' : 'chưa có') +
         ' · Làn: ' + Math.round(S.laneMs) + ' ms · Camera ' + W + '×' + H + ' · Hệ số ' + cfg.fNorm.toFixed(3) + ' · Biển: thấy ' + S.sDbg.ring + ' vòng đỏ, đọc ra số ' + S.sDbg.ok + ', bỏ biển tải/cao ' + S.sDbg.notSpeed;
@@ -1412,10 +1422,12 @@ body.dim #flash{z-index:32}
   function applyCrop(W, H) {
     var cr = $('crop'), md = $('media'), bw = $('camBox').clientWidth, fh = bw * H / W;
     if (cfg.crop && !S.setOpen) {
-      var t = Math.max(0, GHOR() - 0.12), b = Math.min(1, GHOOD() + 0.04);
+      var gc = geoOn(), t = Math.max(0, GHOR() - (gc ? 0.09 : 0.12)), b = Math.min(1, GHOOD() + (gc ? 0.01 : 0.04));
       cr.style.height = Math.round((b - t) * fh) + 'px'; md.style.marginTop = -Math.round(t * fh) + 'px';
     } else { cr.style.height = ''; md.style.marginTop = '0'; }
   }
+  $('tSo').onclick = function () { audioInit(); soSet(!cfg.only); };
+  soUi();
   function updBtn() {
     var b = $('camBtn');
     if (!S.on) return;
@@ -1457,6 +1469,7 @@ body.dim #flash{z-index:32}
     updBtn();
   });
   draggable($('camBox'), 'box2', function () {
+    var hid = $('tools').classList.contains('hid'); toolsShow(); if (hid) return;
     cfg.size = ((cfg.size || 0) + 1) % 3; save(); showBox(true);
   });
   $('tBig').onclick = function () { cfg.size = ((cfg.size || 0) + 1) % 3; save(); showBox(true); };
@@ -1492,6 +1505,7 @@ body.dim #flash{z-index:32}
       save();
       if (k === 'cool' && S.on) heatSetRes(HEAT.warm);
       if (k === 'dim') { DIM.peek = 0; dimApply(); }
+      if (k === 'only') soSet(cfg.only);
       if (k === 'dashAll' && cfg.dashAll && !cfg.dash) { cfg.dash = 1; save(); }
       if (k === 'dash' && !cfg.dash && cfg.dashAll) { cfg.dashAll = 0; save(); }
       if (k === 'dash' || k === 'dashAll') {
@@ -1546,6 +1560,7 @@ body.dim #flash{z-index:32}
     } catch (e) {}
   }
   function snap(kind, box) {
+    if (cfg.only && kind.slice(0, 3) === 'do-' && Date.now() - S.soT > 900) return;   // không nhận diện xe thì không gửi ảnh nghi sót (toàn đèn hậu)
     if (window.htCamSign) { try { window.htCamSign(kind, S.lastPos, speed()); } catch (e) {} }
     if (window.htCamPic) { try { window.htCamPic(kind, box, frz(), speed(), S.lastPos); } catch (e) {} }
     if (!cfg.snap || !S.el) return;
@@ -1851,6 +1866,7 @@ body.dim #flash{z-index:32}
   }
   function signLoop() {
     if (!S.on) return;
+    if (cfg.only) { soLoop(); return; }
     try { if (cfg.sign && ready()) signStep(Date.now()); } catch (e) {}
     setTimeout(signLoop, 220 * signSlow());
   }
@@ -2469,6 +2485,7 @@ body.dim #flash{z-index:32}
     }
   }
   function signOk(v, now) {
+    if (S.soG && now - S.soT > 300) { S.soQ = { v: v, t: now, b: S.sBox }; return; }   // chỉ đọc biển: kiểm miếng dán trên xe rồi mới báo
     var isNew = v !== S.signV || now - S.signT > 90000;
     S.signV = v; S.signT = now;
     var SB = S.sBox; postAll($('gofa').contentWindow, signMsg({ gofaSign: v }, SB && SB.v === v ? { w: SB.w, cx: SB.x + SB.w / 2, t: SB.t } : null, 0.7, now), 3);
@@ -2479,12 +2496,81 @@ body.dim #flash{z-index:32}
   }
 
 
+  // ---------- Chế độ chỉ đọc biển báo ----------
+  // Không chạy nhận diện xe liên tục. Khi vừa đọc được biển thì nhận diện xe đúng 1 lần trên chính khung hình đó,
+  // để bỏ số dán sau thùng xe và đèn hậu. Không có bộ nhận diện hoặc quá 1,5 giây thì vẫn báo biển.
+  function soSet(on) {
+    cfg.only = on ? 1 : 0; save();
+    S.lead = null; S.lvl = 0; S.hist = []; S.closing = 0; S.dets = []; S.tls = []; S.vtrk = []; S.ptrk = []; S.pedBox = null; S.pedN = 0; S.cal = []; S.calStop = 0; S.tlRed = 0; S.tlG = 0;
+    S.lanes = { L: null, R: null }; S.lsm = null; S.lcf = null; S.laneOk = 0; S.ldNow = 0; S.lpx = null; S.gpx = null; S.blurOn = false; S.qBad = 0; S.eg = null;
+    S.soT = 0; S.detMs = 0; HEAT.hotSince = 0;
+    soUi(); updBtn();
+    if (on && !cfg.sign) toast('Mục Đọc biển giới hạn tốc độ đang tắt, vào ⚙ bật lại để camera đọc biển', 5000);
+    else toast(on ? 'Chỉ đọc biển báo. Không cảnh báo xe' : 'Cảnh báo xe và đọc biển báo', 3000);
+    if (cfg.voice) speak(on ? 'Chỉ đọc biển báo, không cảnh báo xe' : 'Đã bật lại cảnh báo xe');
+  }
+  function soUi() {
+    $('tSo').innerHTML = cfg.only
+      ? '<svg viewBox="0 0 24 24" width="24" height="24"><path d="M12 14v8.500" stroke="#fff" stroke-width="2.200" stroke-linecap="round"/><circle cx="12" cy="8.500" r="7.200" fill="#e63946" stroke="#fff" stroke-width="1.500"/><path d="M8 8.500h8" stroke="#fff" stroke-width="2.800"/></svg>'
+      : '<svg viewBox="0 0 24 24" width="24" height="24"><path d="M2.500 20v-5l1.900-4.300c.3-.7.8-1.200 1.600-1.200h6c.8 0 1.300.5 1.600 1.200l1.900 4.300v5h-2.600v-1.600H5.100V20z" fill="#fff"/><path d="M5 14l1.200-2.800h5.600L13 14z" fill="#33454c"/><circle cx="18" cy="6.200" r="5" fill="#e63946" stroke="#fff" stroke-width="1.200"/><path d="M15.300 6.200h5.400" stroke="#fff" stroke-width="2"/><path d="M18.300 11.800v8.200" stroke="#fff" stroke-width="1.700"/></svg>';
+    var c = document.querySelector('[data-k=only]'); if (c) c.checked = !!cfg.only;
+  }
+  // hàng nút trên khung tự ẩn sau 5 giây cho thoáng, chạm vào khung là hiện lại
+  function toolsShow() { var t = $('tools'); t.classList.remove('hid'); clearTimeout(toolsShow.t); toolsShow.t = setTimeout(function () { t.classList.add('hid'); }, 5000); }
+  function soRun(el) {
+    var p = S.model.detect(el, 20, 0.4), q = p.then(function () {}, function () {}).then(function () { if (S.soP === q) S.soP = null; });
+    S.soP = q; return p;
+  }
+  function onBox(e) { var b = S.sBox, w = b && Math.abs(b.x + b.w / 2 - e.x) < 0.02 ? b.w : 0.04; return onDet(e.x - w / 2, e.y, w, 0); }
+  // nhận diện xe 1 lần trên khung hình vừa đọc biển
+  async function soDet() {
+    S.soW = 1; if (S.soP) await S.soP; S.soW = 0;
+    if (!S.model || !S.fz) return;
+    var W = S.fz.width, H = S.fz.height;
+    var r = await Promise.race([soRun(S.fz), new Promise(function (ok) { setTimeout(function () { ok(null); }, 1500); })]);
+    if (!r || !cfg.only) return;
+    S.dets = r.filter(function (d) { return SIZE[d.class]; }).map(function (d) { var b = d.bbox; return { cls: d.class, x: b[0] / W, y: b[1] / H, w: b[2] / W, h: b[3] / H }; });
+    S.soT = Date.now();
+  }
+  async function soStep(now) {
+    if (now - S.soT > 900) S.dets = [];
+    S.soQ = null; S.soG = 1;
+    try { signStep(now); } finally { S.soG = 0; }
+    var T = S.tnV || [], q = S.soQ, a = S.sv[S.sv.length - 1], t = T[T.length - 1];
+    if (!q && !(now - S.soT > 500 && (a && a.t === now || t && t.t === now))) return;
+    try { await soDet(); } catch (e) {}
+    if (!S.on || !cfg.only) return;
+    S.sv = S.sv.filter(function (e) { return !onBox(e); });
+    if (q && !(q.b && onDet(q.b.x, q.b.y, q.b.w, q.b.h))) signOk(q.v, q.t);
+  }
+  async function soLoop() {
+    var t0 = performance.now(), el = S.el;
+    try { if (cfg.sign && ready()) await soStep(Date.now()); } catch (e) {}
+    if (!S.on || S.el !== el) return;
+    setTimeout(signLoop, Math.max(60, 220 * signSlow() - (performance.now() - t0)));
+  }
+  // mỗi giây 1 lần: tự tắt khi đứng yên lâu; mỗi 30 giây đo thử tốc độ xử lý để biết máy nóng
+  function soIdle() {
+    var now = Date.now(), v = speed();
+    if (v != null && v < 0.5) {
+      if (!S.stillT) S.stillT = now;
+      if (cfg.eco && now - S.stillT > 600000) { camStop(); toast('Đứng yên 10 phút – đã tắt camera cho đỡ nóng máy', 5000); return; }
+    } else S.stillT = 0;
+    if (!(S.geo && S.geo.live) && ready()) try { geoStep(now); } catch (e) {}   // tìm mép capô để cắt khung cho gọn
+    if (S.model && !S.soP && ready() && now - (S.soH || 0) > 30000) { S.soH = now; soHeat(); }
+  }
+  async function soHeat() {
+    var m = 0, el = S.el;
+    try { for (var i = 0; i < 3 && !S.soW; i++) { var t = performance.now(); await soRun(el); t = performance.now() - t; if (!m || t < m) m = t; } } catch (e) { return; }
+    if (i === 3 && S.on && cfg.only && S.el === el) { S.detMs = m; heatCheck(); }
+  }
+
   // ---------- 🧊 Mát máy + 🌙 tối màn hình ----------
   function still() { return !!(S.stillT && Date.now() - S.stillT > 3000); }
   function camRes() { return { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: cfg.cool ? { ideal: 15, max: 15 } : { ideal: 30 } }; }
   function detGap() { if (!cfg.cool) return 130; if (still()) return 500; var v = speed(); return v == null || v >= 16.6 ? 130 : v >= 8.3 ? 150 : 190; }
   function laneGap() { if (!cfg.cool) return 85; if (still()) return 1000; var v = speed(); return v != null && v < 8.3 ? 130 : 85; }
-  function drawGap() { if (dimOn()) return 500; if (!cfg.cool) return 66; return still() ? 250 : 100; }
+  function drawGap() { if (dimOn()) return 500; if (cfg.only) return 200; if (!cfg.cool) return 66; return still() ? 250 : 100; }
   var DIM = { peek: 0, t: null };
   function dimOn() { return !!(cfg.dim && S.on && Date.now() > DIM.peek); }
   function dimTxt() { var v = speed(); $('dimSp').textContent = v != null ? Math.round(v * 3.6) + ' km/h' : '--'; }
