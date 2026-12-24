@@ -1665,7 +1665,7 @@ body.dim #flash{z-index:32}
         if (cfg.ovt !== 0 && tot && ovCheck(d, mask, x0, y0, w, h, night)) { S.ovB = { w: w / SW, cx: (x0 + w / 2) / SW, t: now }; S.ovV.push(now); snap('camvuot', { x: x0 / SW, y: y0 / SH, w: w / SW, h: h / SH }); found++; return; }
         if (!tot || red / tot > 0.15 || br / tot < brT || wh / tot < 0.35) { if (dgB) snap('do-giua', dgB); return; }
         var nx = x0 / SW, ny = y0 / SH, skip = false;
-        for (var q = 0; q < S.dets.length; q++) { var D = S.dets[q]; if (nx + w / SW > D.x && nx < D.x + D.w && ny + h / SH > D.y && ny < D.y + D.h) { skip = true; break; } }
+        skip = onDet(nx, ny, w / SW, h / SH);
         if (skip) { snap('do-xe', { x: nx, y: ny, w: w / SW, h: h / SH }); return; }
         found++; S.sDbg.ring++;
         var v = readDigits(x0, y0, w, h, W / SW);
@@ -1830,8 +1830,11 @@ body.dim #flash{z-index:32}
     } catch (e) {}
     return m;
   }
+  // vòng đỏ thuộc về xe (đèn hậu, miếng dán tốc độ sau thùng, số trên xe): tâm vòng nằm hẳn trong khung xe và vòng nhỏ so với xe.
+  // Biển thật bên cạnh, phía trên nóc hay chỉ chạm mép khung (khung dò rộng hơn xe, có khi chậm 1 nhịp) vẫn được đọc
   function onDet(nx, ny, nw, nh) {
-    for (var q = 0; q < S.dets.length; q++) { var D = S.dets[q]; if (nx + nw > D.x && nx < D.x + D.w && ny + nh > D.y && ny < D.y + D.h) return true; }
+    var cx = nx + nw / 2, cy = ny + nh / 2;
+    for (var q = 0; q < S.dets.length; q++) { var D = S.dets[q]; if (cx > D.x + D.w * 0.12 && cx < D.x + D.w * 0.88 && cy > D.y + D.h * 0.18 && cy < D.y + D.h * 0.95 && nw < D.w * 0.5) return true; }
     return false;
   }
   function postAll(w, msg, depth) {
