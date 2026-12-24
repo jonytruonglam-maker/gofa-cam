@@ -478,7 +478,7 @@ body.dim #flash{z-index:32}
       return cocoSsd.load({ base: 'lite_mobilenet_v2' });
     }).then(function (m) {
       S.model = m; S.loading = false; stat('');
-      if (!cfg.only) toast('Đã sẵn sàng nhận diện xe');
+      if (!soOn()) toast('Đã sẵn sàng nhận diện xe');
     }).catch(function (e) {
       S.loading = false;
       stat('Không tải được bộ nhận diện (mạng?) – bấm 📷 thử lại');
@@ -491,7 +491,7 @@ body.dim #flash{z-index:32}
     audioInit();
     if (S.on) return;
     if (HEAT.timer) { clearTimeout(HEAT.timer); HEAT.timer = null; }
-    HEAT.off = false; HEAT.t0 = Date.now(); HEAT.hotSince = 0; HEAT.warm = false; HEAT.chT = 0; HEAT.bs = []; HEAT.base = 0; S.detMs = 0;
+    HEAT.off = false; HEAT.t0 = Date.now(); HEAT.hotSince = 0; heatInit(); HEAT.chT = 0; HEAT.bs = []; HEAT.base = 0; S.detMs = 0;
     S.on = true;
     $('camBtn').classList.add('on');
     showBox(true);
@@ -532,7 +532,7 @@ body.dim #flash{z-index:32}
     wakeOn();
     loadModel();
     S.geo = null; S.pedBox = null; S.hist = []; S.lead = null; S.lanes = { L: null, R: null }; S.lsm = null; S.lcf = null; S.ptrk = []; S.vtrk = []; S.qBad = 0; S.blurOn = false;
-    if (cfg.wide) setTimeout(wideCheck, 2500);
+    if (cfg.wide && !HEAT.warm) setTimeout(wideCheck, 2500);
     S.sv = []; S.ovV = []; S.ovE = []; S.kzV = []; S.tnV = []; S.kzN = 0; S.sDbg = { ring: 0, ok: 0, notSpeed: 0 }; S.cal = []; S.calStop = 0; S.stillT = 0; S.tlRed = 0; S.tlG = 0; S.tls = []; detLoop(); laneLoop(); drawLoop(); signLoop(); dimApply(); dashStart(); S.posHint = 0; posGuide();
     S.soT = 0; S.soP = null; soUi(); if (cfg.only) setTimeout(function () { if (S.on && cfg.only) toast('Đang ở chế độ chỉ đọc biển báo, không cảnh báo xe', 4000); }, 5500);
     if (!localStorage.getItem('gofacam_hint')) {
@@ -623,7 +623,7 @@ body.dim #flash{z-index:32}
     if (why !== 'heat' && HEAT.timer) { clearTimeout(HEAT.timer); HEAT.timer = null; HEAT.off = false; }
     if (R && R.kind === 'cam') recStop();
     dashStop(true);
-    S.on = false; dashUi();
+    S.on = false; HEAT.st = 0; HEAT.upT = HEAT.dnT = 0; soUi(); dashUi();
     if (S.stream) { S.stream.getTracks().forEach(function (t) { t.stop(); }); S.stream = null; }
     if (S.el && S.el.parentNode) S.el.parentNode.removeChild(S.el);
     S.el = null; S.lead = null; S.dets = []; S.lvl = 0;
@@ -674,12 +674,12 @@ body.dim #flash{z-index:32}
   // ---------- Nhận diện xe + khoảng cách ----------
   async function detLoop() {
     if (!S.on) return;
-    if (cfg.only) { soIdle(); setTimeout(detLoop, 1000); return; }
+    if (soOn()) { soIdle(); setTimeout(detLoop, 1000); return; }
     var t0 = performance.now();
     if (S.model && ready()) {
       try {
         var r = await S.model.detect(S.el, 20, 0.4);
-        if (S.on && !cfg.only) onDets(r, Date.now());
+        if (S.on && !soOn()) onDets(r, Date.now());
       } catch (e) {}
       var dt = performance.now() - t0;
       S.detMs = S.detMs ? S.detMs * 0.8 + dt * 0.2 : dt;
@@ -1138,7 +1138,7 @@ body.dim #flash{z-index:32}
   var LW = 160, lc = document.createElement('canvas'), lx = lc.getContext('2d', { willReadFrequently: true });
   function laneLoop() {
     if (!S.on) return;
-    if (cfg.only) { setTimeout(laneLoop, 500); return; }
+    if (soOn()) { setTimeout(laneLoop, 500); return; }
     var t0 = performance.now();
     try { if (ready()) laneStep(Date.now()); } catch (e) {}
     var dt = performance.now() - t0;
@@ -1340,7 +1340,7 @@ body.dim #flash{z-index:32}
       if (S.sBox && Date.now() - S.sBox.t < 800) { x.strokeStyle = '#ffd23f'; x.lineWidth = lw * 2; x.strokeRect(S.sBox.x * W, S.sBox.y * H, S.sBox.w * W, S.sBox.h * H); }
       x.font = '700 ' + Math.round(lw * 9) + 'px system-ui,Arial';
       egoCol(dtD);
-      if (geoOn() && !cfg.only) egoDraw(x, W, H, dtD); else S.eg = null;
+      if (geoOn() && !soOn()) egoDraw(x, W, H, dtD); else S.eg = null;
       // chỉ vẽ xe đang bám (và người đi bộ / xe đạp đang được báo)
       if (S.lead) boxDraw(x, S.lead, W, H, lw, 'ebL', S.ec.c, dtD, Math.round(S.lead.dS || S.lead.d) + ' m'); else S.ebL = null;
       if (S.pedBox && Date.now() - S.pedT < 1200 && S.pedBox !== S.lead) boxDraw(x, S.pedBox, W, H, lw, 'ebP', EGOC[2], dtD, ''); else S.ebP = null;
@@ -1349,10 +1349,10 @@ body.dim #flash{z-index:32}
     var L = S.lead, dist = $('dist');
     dist.textContent = L ? Math.round(L.dS || L.d) + ' m' : (S.model ? '—' : '…');
     dist.className = L ? 'l' + S.lvl : '';
-    if (cfg.only) { dist.textContent = ''; dist.className = ''; }
+    if (soOn()) { dist.textContent = ''; dist.className = ''; }
     var v = speed();
     var ln = (S.lanes.L ? 1 : 0) + (S.lanes.R ? 1 : 0);
-    $('sub').innerHTML = (L ? NAME[L.cls] + '<br>' : '') + (v != null ? Math.round(v * 3.6) + ' km/h' : 'chờ GPS') + (lawDist(v) && !cfg.only ? ' · cần ≥' + lawDist(v) + 'm' : '') + (cfg.only ? '' : S.blurOn ? ' · hình mờ, tạm ngưng' : ' · làn ' + (ln === 2 && S.laneOk ? '✔' : ln ? '½' : '✖')) + (S.ecoWhy ? ' · 🐢 ' + S.ecoWhy : '');
+    $('sub').innerHTML = (L ? NAME[L.cls] + '<br>' : '') + (v != null ? Math.round(v * 3.6) + ' km/h' : 'chờ GPS') + (lawDist(v) && !soOn() ? ' · cần ≥' + lawDist(v) + 'm' : '') + (soOn() ? '' : S.blurOn ? ' · hình mờ, tạm ngưng' : ' · làn ' + (ln === 2 && S.laneOk ? '✔' : ln ? '½' : '✖')) + (S.ecoWhy ? ' · 🐢 ' + S.ecoWhy : '') + heatTag();
     if (S.setOpen) {
       $('info').textContent = 'Nhận diện: ' + (S.model ? Math.round(S.detMs) + ' ms/lần' : S.loading ? 'đang tải' : 'chưa có') +
         ' · Làn: ' + Math.round(S.laneMs) + ' ms · Camera ' + W + '×' + H + ' · Hệ số ' + cfg.fNorm.toFixed(3) + ' · Biển: thấy ' + S.sDbg.ring + ' vòng đỏ, đọc ra số ' + S.sDbg.ok + ', bỏ biển tải/cao ' + S.sDbg.notSpeed;
@@ -1443,7 +1443,7 @@ body.dim #flash{z-index:32}
       cr.style.height = Math.round((b - t) * fh) + 'px'; md.style.marginTop = -Math.round(t * fh) + 'px';
     } else { cr.style.height = ''; md.style.marginTop = '0'; }
   }
-  $('tSo').onclick = function () { audioInit(); soSet(!cfg.only); };
+  $('tSo').onclick = function () { audioInit(); if (HEAT.st >= 2) { toast('🌡 Máy đang nóng nên chỉ đọc biển. Nguội còn 44° sẽ tự dò xe lại', 4000); return; } soSet(!cfg.only); };
   soUi();
   function updBtn() {
     var b = $('camBtn');
@@ -1508,7 +1508,7 @@ body.dim #flash{z-index:32}
       if (el.type === 'checkbox') el.checked = !!cfg[k]; else el.value = String(cfg[k]);
     });
     $('horR').value = HOR(); $('hoodR').value = HOOD();
-    var hT = heatNow(); if (hT) $('heatTxt').textContent = 'Theo nhiệt độ thật của máy, lúc này ' + String(Math.round(hT.c * 10) / 10).replace('.', ',') + '°. Tắt camera khi tới ' + TC.hot + '°, bật lại khi còn ' + TC.back + '°';
+    var hT = heatNow(); if (hT) $('heatTxt').textContent = 'Theo nhiệt độ thật của máy, lúc này ' + String(Math.round(hT.c * 10) / 10).replace('.', ',') + '°. Từ ' + TC.warm + '° giảm hình, ngừng ghi video. Từ ' + TC.only + '° chỉ đọc biển. Tới ' + TC.hot + '° mới tắt camera, bật lại khi còn ' + TC.back + '°';
     carTxt();
     $('set').classList.add('show');
     dashInfo();
@@ -1521,6 +1521,7 @@ body.dim #flash{z-index:32}
       var k = el.getAttribute('data-k');
       cfg[k] = el.type === 'checkbox' ? (el.checked ? 1 : 0) : +el.value;
       save();
+      if (k === 'heat' && !cfg.heat) { HEAT.hotSince = 0; heatStage(0); if (HEAT.warm) { HEAT.warm = false; heatSetRes(false); } }
       if (k === 'cool' && S.on) heatSetRes(HEAT.warm);
       if (k === 'wide' && S.on) { heatSetRes(HEAT.warm); setTimeout(wideCheck, 2500); }
       if (k === 'dim') { DIM.peek = 0; dimApply(); }
@@ -1579,7 +1580,7 @@ body.dim #flash{z-index:32}
     } catch (e) {}
   }
   function snap(kind, box) {
-    if (cfg.only && kind.slice(0, 3) === 'do-' && Date.now() - S.soT > 900) return;   // không nhận diện xe thì không gửi ảnh nghi sót (toàn đèn hậu)
+    if (soOn() && kind.slice(0, 3) === 'do-' && Date.now() - S.soT > 900) return;   // không nhận diện xe thì không gửi ảnh nghi sót (toàn đèn hậu)
     if (window.htCamSign) { try { window.htCamSign(kind, S.lastPos, speed()); } catch (e) {} }
     if (window.htCamPic) { try { window.htCamPic(kind, box, frz(), speed(), S.lastPos); } catch (e) {} }
     if (!cfg.snap || !S.el) return;
@@ -1932,7 +1933,7 @@ body.dim #flash{z-index:32}
   }
   function signLoop() {
     if (!S.on) return;
-    if (cfg.only) { soLoop(); return; }
+    if (soOn()) { soLoop(); return; }
     try { if (cfg.sign && ready()) signStep(Date.now()); } catch (e) {}
     setTimeout(signLoop, 220 * signSlow());
   }
@@ -2573,18 +2574,23 @@ body.dim #flash{z-index:32}
   // ---------- Chế độ chỉ đọc biển báo ----------
   // Không chạy nhận diện xe liên tục. Khi vừa đọc được biển thì nhận diện xe đúng 1 lần trên chính khung hình đó,
   // để bỏ số dán sau thùng xe và đèn hậu. Không có bộ nhận diện hoặc quá 1,5 giây thì vẫn báo biển.
+  function soOn() { return !!cfg.only || !!(HEAT && HEAT.st >= 2); }   // anh chọn chỉ đọc biển, hoặc máy đang nóng từ 46 độ
   function soSet(on) {
     cfg.only = on ? 1 : 0; save();
-    S.lead = null; S.lvl = 0; S.hist = []; S.closing = 0; S.dets = []; S.tls = []; S.vtrk = []; S.ptrk = []; S.pedBox = null; S.pedN = 0; S.cal = []; S.calStop = 0; S.tlRed = 0; S.tlG = 0;
-    S.lanes = { L: null, R: null }; S.lsm = null; S.lcf = null; S.laneOk = 0; S.ldNow = 0; S.lpx = null; S.gpx = null; S.blurOn = false; S.qBad = 0; S.eg = null;
-    S.soT = 0; S.detMs = 0; HEAT.hotSince = 0;
+    if (S.on && HEAT.st >= 2) { soUi(); toast('Đã lưu. Máy đang nóng nên lúc này vẫn chỉ đọc biển', 4000); return; }
+    soReset(); HEAT.hotSince = 0;
     soUi(); updBtn();
     if (on && !cfg.sign) toast('Mục Đọc biển giới hạn tốc độ đang tắt, vào ⚙ bật lại để camera đọc biển', 5000);
     else toast(on ? 'Chỉ đọc biển báo. Không cảnh báo xe' : 'Cảnh báo xe và đọc biển báo', 3000);
     if (cfg.voice) speak(on ? 'Chỉ đọc biển báo, không cảnh báo xe' : 'Đã bật lại cảnh báo xe');
   }
+  function soReset() {
+    S.lead = null; S.lvl = 0; S.hist = []; S.closing = 0; S.dets = []; S.tls = []; S.vtrk = []; S.ptrk = []; S.pedBox = null; S.pedN = 0; S.cal = []; S.calStop = 0; S.tlRed = 0; S.tlG = 0;
+    S.lanes = { L: null, R: null }; S.lsm = null; S.lcf = null; S.laneOk = 0; S.ldNow = 0; S.lpx = null; S.gpx = null; S.blurOn = false; S.qBad = 0; S.eg = null;
+    S.soT = 0; S.detMs = 0;
+  }
   function soUi() {
-    $('tSo').innerHTML = cfg.only
+    $('tSo').innerHTML = soOn()
       ? '<svg viewBox="0 0 24 24" width="24" height="24"><path d="M12 14v8.500" stroke="#fff" stroke-width="2.200" stroke-linecap="round"/><circle cx="12" cy="8.500" r="7.200" fill="#e63946" stroke="#fff" stroke-width="1.500"/><path d="M8 8.500h8" stroke="#fff" stroke-width="2.800"/></svg>'
       : '<svg viewBox="0 0 24 24" width="24" height="24"><path d="M2.500 20v-5l1.900-4.300c.3-.7.8-1.200 1.600-1.200h6c.8 0 1.300.5 1.600 1.200l1.900 4.300v5h-2.600v-1.600H5.100V20z" fill="#fff"/><path d="M5 14l1.200-2.800h5.600L13 14z" fill="#33454c"/><circle cx="18" cy="6.200" r="5" fill="#e63946" stroke="#fff" stroke-width="1.200"/><path d="M15.300 6.200h5.400" stroke="#fff" stroke-width="2"/><path d="M18.300 11.800v8.200" stroke="#fff" stroke-width="1.700"/></svg>';
     var c = document.querySelector('[data-k=only]'); if (c) c.checked = !!cfg.only;
@@ -2602,7 +2608,7 @@ body.dim #flash{z-index:32}
     if (!S.model || !S.fz) return;
     var W = S.fz.width, H = S.fz.height;
     var r = await Promise.race([soRun(S.fz), new Promise(function (ok) { setTimeout(function () { ok(null); }, 1500); })]);
-    if (!r || !cfg.only) return;
+    if (!r || !soOn()) return;
     S.dets = r.filter(function (d) { return SIZE[d.class]; }).map(function (d) { var b = d.bbox; return { cls: d.class, x: b[0] / W, y: b[1] / H, w: b[2] / W, h: b[3] / H }; });
     S.soT = Date.now();
   }
@@ -2613,7 +2619,7 @@ body.dim #flash{z-index:32}
     var T = S.tnV || [], q = S.soQ, a = S.sv[S.sv.length - 1], t = T[T.length - 1];
     if (!q && !(now - S.soT > 500 && (a && a.t === now || t && t.t === now))) return;
     try { await soDet(); } catch (e) {}
-    if (!S.on || !cfg.only) return;
+    if (!S.on || !soOn()) return;
     S.sv = S.sv.filter(function (e) { return !onBox(e); });
     if (q && !(q.b && onDet(q.b.x, q.b.y, q.b.w, q.b.h))) signOk(q.v, q.t);
   }
@@ -2631,7 +2637,7 @@ body.dim #flash{z-index:32}
       if (cfg.eco && now - S.stillT > 600000) { camStop(); toast('Đứng yên 10 phút – đã tắt camera cho đỡ nóng máy', 5000); return; }
     } else S.stillT = 0;
     if (!(S.geo && S.geo.live) && ready()) try { geoStep(now); } catch (e) {}   // tìm mép capô để cắt khung cho gọn
-    if (S.model && !S.soP && ready() && now - (S.soH || 0) > 30000) { S.soH = now; soHeat(); }
+    if (S.model && !S.soP && ready() && now - (S.soH || 0) > 30000 && !heatNow()) { S.soH = now; soHeat(); }
   }
   async function soHeat() {
     var m = 0, el = S.el;
@@ -2649,7 +2655,7 @@ body.dim #flash{z-index:32}
       if (!a || !b) return;
       var r = Math.max(a, b) / Math.min(a, b), fr = st.frameRate || 30;
       if (r > 1.5 || fr < (cfg.cool ? 12 : 18)) { cfg.wide = 0; save(); var e = document.querySelector('[data-k="wide"]'); if (e) e.checked = false; camApply(tr, camRes()); toast(r > 1.5 ? 'Máy không cho khung rộng hơn, camera vẫn dùng khung cũ' : 'Khung rộng làm camera chậm, đã về khung cũ', 4500); }
-      else toast('📐 Khung rộng ' + Math.min(a, b) + '×' + Math.max(a, b) + ' – nếu hình bị phóng to thay vì rộng ra, tắt mục này', 4500);
+      else HEAT.wOk = true, toast('📐 Khung rộng ' + Math.min(a, b) + '×' + Math.max(a, b) + ' – nếu hình bị phóng to thay vì rộng ra, tắt mục này', 4500);
     } catch (e) {}
   }
   function camApply(tr, c) {
@@ -2658,10 +2664,10 @@ body.dim #flash{z-index:32}
     var go = function () { if (cut && !DASH.rec && dashWant()) dashSeg(true); };
     tr.applyConstraints(c).then(go, go);
   }
-  function camRes() { return { width: { ideal: 1280 }, height: { ideal: cfg.wide ? 960 : 720 }, frameRate: cfg.cool ? { ideal: 15, max: 15 } : { ideal: 30 } }; }
+  function camRes() { if (HEAT.warm) return heatRes(); return { width: { ideal: 1280 }, height: { ideal: cfg.wide ? 960 : 720 }, frameRate: cfg.cool ? { ideal: 15, max: 15 } : { ideal: 30 } }; }
   function detGap() { if (!cfg.cool) return 130; if (still()) return 500; var v = speed(); return v == null || v >= 16.6 ? 130 : v >= 8.3 ? 150 : 190; }
   function laneGap() { if (!cfg.cool) return 85; if (still()) return 1000; var v = speed(); return v != null && v < 8.3 ? 130 : 85; }
-  function drawGap() { if (dimOn()) return 500; if (cfg.only) return 200; if (!cfg.cool) return 66; return still() ? 250 : 100; }
+  function drawGap() { if (dimOn()) return 500; if (soOn()) return 200; if (!cfg.cool) return 66; return still() ? 250 : 100; }
   var DIM = { peek: 0, t: null };
   function dimOn() { return !!(cfg.dim && S.on && Date.now() > DIM.peek); }
   function dimTxt() { var v = speed(); $('dimSp').textContent = v != null ? Math.round(v * 3.6) + ' km/h' : '--'; }
@@ -2683,16 +2689,17 @@ body.dim #flash{z-index:32}
 
   // ---------- 🌡 Chống nóng: máy nóng thì tự tắt camera, mát lại tự bật ----------
   // Trình duyệt không cho đọc nhiệt độ. Khi nóng, điện thoại tự hạ xung CPU/GPU → mỗi lần nhận diện chậm hẳn so với lúc mát.
-  var HEAT = { base: 0, base0: +(localStorage.getItem('gofacam_heatBase2') || 0), bs: [], off: false, timer: null, n: 0, t0: 0, hotSince: 0, warm: false, lastOff: 0, press: '', chT: 0, chN: 0, toastT: -1e12 };
+  var HEAT = { st: 0, upT: 0, dnT: 0, nul: 0, sayT: -1e12, vT: -1e12, base: 0, base0: +(localStorage.getItem('gofacam_heatBase2') || 0), bs: [], off: false, timer: null, n: 0, t0: 0, hotSince: 0, warm: false, lastOff: 0, press: '', chT: 0, chN: 0, toastT: -1e12 };
   try {
     if (window.PressureObserver) {
       new PressureObserver(function (rs) { var r = rs[rs.length - 1]; HEAT.press = r ? r.state : ''; }).observe('cpu', { sampleInterval: 2000 }).catch(function () {});
     }
   } catch (e) {}
+  function heatRes() { return { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 10, max: 12 } }; }
   function heatSetRes(low) {
     try {
       var tr = S.stream && S.stream.getVideoTracks()[0]; if (!tr || !tr.applyConstraints) return;
-      camApply(tr, low ? { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 10, max: 12 } } : camRes());
+      camApply(tr, low ? heatRes() : camRes());
     } catch (e) {}
   }
   // mức nóng của máy: 0 mát, 1 hơi nóng, 2 nóng thật. Chỉ hàm này quyết định mức nóng.
@@ -2707,7 +2714,9 @@ body.dim #flash{z-index:32}
   }
   // Nhiệt độ thật từ bản cài 1.3: {c: độ pin, s: mức nóng Android 0..6, -1 = không có}; null = không đọc được, vẫn đoán như cũ
   // Mốc: pin lithium chỉ nên sạc tới 45 độ (Battery University BU-410); mức 3 của Android = máy đang giảm sức mạnh vì nóng
-  var TC = { warm: 43, warmOff: 41.5, hot: 46, max: 48, back: 44 };
+  // Nấc 1 từ 43: giảm hình, ngừng ghi video. Nấc 2 từ 46 (hoặc Android mức 3): chỉ đọc biển. Tắt camera: 50 kéo dài, hoặc Android mức 4
+  // Xuống nấc phải nguội hơn 1,5 độ và kéo dài, để không nhảy qua nhảy lại
+  var TC = { warm: 43, warmOff: 41.5, only: 46, onlyOff: 44.5, hot: 50, back: 47 };
   function heatNow() {
     try {
       if (!NATIVE || typeof NATIVE.heat !== 'function') return null;
@@ -2715,25 +2724,51 @@ body.dim #flash{z-index:32}
       return c > 0 && c < 100 ? { c: c, s: typeof o.s === 'number' ? o.s : -1 } : null;
     } catch (e) { return null; }
   }
+  function heatUp(h) { return h.c >= TC.only || h.s >= 3 ? 2 : h.c >= TC.warm || h.s >= 2 ? 1 : 0; }
+  function heatKeep(h) { return h.c > TC.onlyOff || h.s >= 3 ? 2 : h.c > TC.warmOff || h.s >= 2 ? 1 : 0; }
+  function heatInit() { var h = cfg.heat ? heatNow() : null; HEAT.st = h ? heatUp(h) : 0; HEAT.warm = HEAT.st > 0; HEAT.upT = HEAT.dnT = HEAT.nul = 0; HEAT.tc = h ? h.c : 0; if (HEAT.st) setTimeout(function () { if (S.on && HEAT.st) heatTell(0); }, 3000); }
+  function heatTag() { return HEAT.st ? ' · 🌡 ' + Math.round(HEAT.tc) + '°' + (HEAT.st >= 2 ? ' chỉ đọc biển' : ' giảm hình') : ''; }
+  function heatStage(n) {
+    var o = HEAT.st; if (n === o) return;
+    HEAT.st = n; HEAT.upT = HEAT.dnT = 0;
+    if (!S.on) return;
+    if (!o || !n) {
+      HEAT.warm = n > 0;
+      if (n && (DASH.rec || DASH.ev)) dashStop();   // đoạn đang ghi vẫn được cất
+      heatSetRes(HEAT.warm); dashUi();
+      if (!n) { setTimeout(function () { if (!HEAT.st) dashStart(); }, 1500); if (cfg.wide && !HEAT.wOk) setTimeout(wideCheck, 2500); }   // khung rộng đã thử được rồi thì khỏi thử lại, kẻo tự tắt nhầm mục anh bật
+    }
+    if ((o >= 2) !== (n >= 2) && !cfg.only) soReset();
+    soUi(); updBtn(); heatTell(o);
+  }
+  // Giảm hình thì chỉ hiện chữ. Ngừng cảnh báo xe thì phải nói ra cho người lái biết
+  function heatTell(o) {
+    var now = Date.now(), t = '🌡 Máy ' + Math.round(HEAT.tc) + '°';
+    if (HEAT.st >= 2 && o < 2) {
+      if (cfg.only) return;
+      toast(t + ' – tạm chỉ đọc biển, không cảnh báo xe', 5000);
+      if (cfg.voice && now - HEAT.vT > 600000) { HEAT.vT = now; speak('Máy nóng ' + Math.round(HEAT.tc) + ' độ, tạm chỉ đọc biển báo, không cảnh báo xe'); }
+    } else if (HEAT.st === 1 && o < 1) {
+      if (now - HEAT.sayT > 900000) { HEAT.sayT = now; toast(t + ' – giảm hình' + (cfg.dash ? ', tạm ngừng ghi video' : '') + ' cho đỡ nóng', 3500); }
+    } else if (HEAT.st < 2 && o >= 2 && !cfg.only) toast(t + ' – đã cảnh báo xe lại', 3500);
+  }
   function heatReal() {
-    if (!cfg.heat || !S.on) return;
-    var h = heatNow(); if (!h) return;
-    var now = Date.now(), rat = h.s >= 4 || h.c >= TC.max;
-    if (now - HEAT.t0 < 20000) return;
-    var hot = h.s >= 3 || h.c >= TC.hot;
-    var warm = h.s >= 2 || h.c >= (HEAT.warm ? TC.warmOff : TC.warm);
-    if (warm) HEAT.warmT = now;
-    // hết ấm phải kéo dài 3 phút mới trả lại hình nét, để máy không đổi qua đổi lại
-    if (HEAT.warm && !warm && now - (HEAT.warmT || 0) < 180000) warm = true;
-    if (warm !== HEAT.warm) {
-      HEAT.warm = warm; heatSetRes(warm);
-      if (warm && now - (HEAT.sayT || 0) > 900000) { HEAT.sayT = now; toast('🌡 Máy ' + Math.round(h.c) + '° – camera giảm số hình mỗi giây cho đỡ nóng', 3000); }
+    if (!S.on || !cfg.heat) return;
+    var h = heatNow(), now = Date.now();
+    if (now - HEAT.t0 < 20000) return;   // camera đang mở thì chưa đụng vào
+    if (!h) { if (HEAT.st && ++HEAT.nul >= 6) heatStage(0); return; }
+    HEAT.nul = 0; HEAT.tc = h.c;
+    var up = heatUp(h), kp = heatKeep(h);
+    if (up > HEAT.st) {
+      HEAT.dnT = 0;
+      if (!HEAT.st) heatStage(1);
+      if (up >= 2) { if (!HEAT.upT) HEAT.upT = now; else if (now - HEAT.upT >= 20000) heatStage(2); }
+    } else {
+      HEAT.upT = 0;
+      if (kp < HEAT.st) { if (!HEAT.dnT) HEAT.dnT = now; else if (now - HEAT.dnT >= (HEAT.st === 2 ? 120000 : 180000)) heatStage(HEAT.st - 1); } else HEAT.dnT = 0;
     }
-    if (hot && (rat || now > (HEAT.grace || 0))) { if (!HEAT.hotSince) HEAT.hotSince = now; } else HEAT.hotSince = 0;
-    if (HEAT.hotSince && now - HEAT.hotSince >= 30000) {
-      heatOff();
-      if (S.on) HEAT.grace = now + 180000; // mới ngừng ghi video: chờ 3 phút xem có mát không rồi mới tắt camera
-    }
+    if (h.c >= TC.hot || h.s >= 4) { if (!HEAT.hotSince) HEAT.hotSince = now; } else HEAT.hotSince = 0;
+    if (HEAT.hotSince && (h.s >= 5 || now - HEAT.hotSince >= 30000)) heatOff();
   }
   setInterval(heatReal, 10000);
   function heatCheck() {
@@ -2766,7 +2801,7 @@ body.dim #flash{z-index:32}
   }
   function heatOff() {
     var now = Date.now();
-    if (cfg.dashAll && DASH.rec) {
+    if (cfg.dashAll && DASH.rec && !heatNow()) {
       DASH.hold = now + 180000; dashStop(); HEAT.hotSince = 0;
       clearTimeout(DASH.holdT); DASH.holdT = setTimeout(dashStart, 181000);
       toast('🌡 Máy nóng – tạm ngừng ghi video 3 phút, camera vẫn cảnh báo', 5000);
@@ -2787,16 +2822,16 @@ body.dim #flash{z-index:32}
     HEAT.timer = null;
     if (!HEAT.off || !EN || !cfg.heat) { HEAT.off = false; return; }
     var hB = heatNow();
-    if (hB ? hB.s >= 3 || hB.c > TC.back : HEAT.press === 'serious' || HEAT.press === 'critical') { HEAT.until = Date.now() + 60000; HEAT.timer = setTimeout(heatOn, 60000); return; }
+    if (hB ? hB.s >= 4 || hB.c > TC.back : HEAT.press === 'serious' || HEAT.press === 'critical') { HEAT.until = Date.now() + 60000; HEAT.timer = setTimeout(heatOn, 60000); return; }
     HEAT.off = false;
-    toast('🌡 Máy đã mát – bật lại camera', 3000);
-    speak('Máy đã mát, bật lại camera');
     camStart();
+    if (HEAT.st >= 2 && !cfg.only) { HEAT.vT = Date.now(); speak('Máy bớt nóng, bật lại camera, chỉ đọc biển báo, chưa cảnh báo xe'); }
+    else { toast('🌡 Máy đã bớt nóng – bật lại camera', 3000); speak('Máy bớt nóng, bật lại camera'); }
   }
   setInterval(function () {
     if (!HEAT.off) return;
     var left = Math.max(0, Math.ceil((HEAT.until - Date.now()) / 60000));
-    var b = $('camBtn'); if (b) b.textContent = '🌡' + left + "'";
+    var b = $('camBtn'); var hW = left <= 1 && heatNow(); if (b) b.textContent = hW && hW.c > TC.back ? '🌡' + Math.round(hW.c) + '°' : '🌡' + left + "'";
   }, 15000);
 
   // ---------- Thêm: đèn xanh, người đi bộ, tự chỉnh khoảng cách, tiết kiệm ----------
@@ -2806,7 +2841,7 @@ body.dim #flash{z-index:32}
     var f = 1; S.ecoWhy = '';
     if (!cfg.eco) return 1;
     if (BAT && !BAT.charging && BAT.level < 0.25) { f = 2.5; S.ecoWhy = 'pin yếu'; }
-    if (S.detMs > 380) { f = Math.max(f, 2); S.ecoWhy = S.ecoWhy || 'máy nóng/chậm'; } if (HEAT.warm) { f = Math.max(f, 1.6); S.ecoWhy = S.ecoWhy || 'máy hơi nóng'; }
+    if (S.detMs > 380) { f = Math.max(f, 2); S.ecoWhy = S.ecoWhy || 'máy nóng/chậm'; } if (HEAT.warm) { f = Math.max(f, 1.6); if (!HEAT.st) S.ecoWhy = S.ecoWhy || 'máy hơi nóng'; }
     if (S.stillT && Date.now() - S.stillT > 60000) { f = Math.max(f, 2); S.ecoWhy = S.ecoWhy || 'đang dừng'; }
     return f;
   }
@@ -3224,7 +3259,8 @@ body.dim #flash{z-index:32}
   // ---------- 🚗 Camera hành trình: ghi vòng 3 phút trong bộ nhớ tạm ----------
   var DASH_SEG = 60000, DASH_KEEP = 180000, DASH_DIR = 'Camera hành trình';
   var DASH = { rec: null, cur: null, segs: [], ev: null, log: [], logT: null, spdH: [], ema: 0, mT: 0, hiT: 0, upBusy: false, mOn: false };
-  function dashWant() { return !!cfg.dash && Date.now() >= (DASH.hold || 0) && S.on && !!S.stream && document.visibilityState === 'visible' && !!window.MediaRecorder; }
+  function dashHot() { return !!(HEAT && HEAT.st > 0) || Date.now() < (DASH.hold || 0); }
+  function dashWant() { return !!cfg.dash && !dashHot() && S.on && !!S.stream && document.visibilityState === 'visible' && !!window.MediaRecorder; }
   function wifiStrict() { var c = navigator.connection; return !!(c && (c.type === 'wifi' || c.type === 'ethernet')); }
   function dashStart() {
     if (DASH.rec || !dashWant()) { dashUi(); return; }
@@ -3347,7 +3383,7 @@ body.dim #flash{z-index:32}
       if (Date.now() - (DASH.ask || 0) > 6000) { DASH.ask = Date.now(); toast('Camera chưa ghi video. Bấm lần nữa để tự lưu cả chuyến đi', 5000); return; }
       DASH.ask = 0; cfg.dash = cfg.dashAll = 1; save(); dashStart(); toast('🔴 Đã bật, xe chạy là tự lưu video', 3500); return;
     }
-    if (why === 'Bấm Lưu' && !DASH.rec && !DASH.segs.length && Date.now() < (DASH.hold || 0)) { toast('🌡 Máy nóng, ' + Math.ceil((DASH.hold - Date.now()) / 60000) + ' phút nữa ghi lại', 3500); return; }
+    if (why === 'Bấm Lưu' && !DASH.rec && !DASH.segs.length && dashHot()) { toast(HEAT.st ? '🌡 Máy nóng nên tạm ngừng ghi, nguội sẽ tự ghi lại' : '🌡 Máy nóng, ' + Math.ceil((DASH.hold - Date.now()) / 60000) + ' phút nữa ghi lại', 3500); return; }
     if (!DASH.rec && !DASH.segs.length) {
       if (why === 'Bấm Lưu') toast(cfg.dash ? 'Camera hành trình chưa ghi – bật camera 📷 trước' : 'Bật "Ghi vòng như camera hành trình" trong ⚙ trước', 3500);
       return;
@@ -3408,7 +3444,7 @@ body.dim #flash{z-index:32}
   }
   function dashUi() {
     var b = $('dashBtn'); if (!b) return;
-    var pau = !!cfg.dash && S.on && Date.now() < (DASH.hold || 0), off = S.on && !cfg.dash && !DASH.ev && !!window.MediaRecorder, on = !!(DASH.rec || DASH.ev || pau || off);
+    var pau = !!cfg.dash && S.on && dashHot(), off = S.on && !cfg.dash && !DASH.ev && !!window.MediaRecorder, on = !!(DASH.rec || DASH.ev || pau || off);
     b.classList.toggle('show', on); b.classList.toggle('off', off);
     b.classList.toggle('hold', !!DASH.ev);
     $('dashTxt').textContent = DASH.ev ? '⏳ Đang lưu' : off ? 'Chưa ghi' : pau ? '🌡 Ngừng ghi' : cfg.dashAll ? (DASH.full ? '⚠ Máy đầy' : '💾 Tự lưu') : '💾 Lưu';
@@ -3420,7 +3456,7 @@ body.dim #flash{z-index:32}
       D.forEach(function (x) { tot += x.size || 0; });
       el.textContent = D.length + ' đoạn · ' + mb(tot) + ' / ' + ((+cfg.dashCap || 1024) / 1024).toString().replace('.', ',') + ' GB';
     }).catch(function () { el.textContent = '?'; });
-    $('dashNet').textContent = (cfg.dash ? (Date.now() < (DASH.hold || 0) ? '🌡 Máy nóng, tạm ngừng ghi' : DASH.rec ? (cfg.dashAll ? '🔴 Đang ghi, tự lưu cả chuyến' : '🔴 Đang ghi vòng') : 'Bật camera 📷 là ghi') : 'Đang tắt') + ' · Mạng: ' + (wifiStrict() ? 'Wi-Fi' : navigator.connection && navigator.connection.type === 'cellular' ? '4G/5G' : 'chưa rõ (chỉ đẩy khi máy báo Wi-Fi)');
+    $('dashNet').textContent = (cfg.dash ? (S.on && dashHot() ? '🌡 Máy nóng, tạm ngừng ghi' : DASH.rec ? (cfg.dashAll ? '🔴 Đang ghi, tự lưu cả chuyến' : '🔴 Đang ghi vòng') : 'Bật camera 📷 là ghi') : 'Đang tắt') + ' · Mạng: ' + (wifiStrict() ? 'Wi-Fi' : navigator.connection && navigator.connection.type === 'cellular' ? '4G/5G' : 'chưa rõ (chỉ đẩy khi máy báo Wi-Fi)');
   }
   // ---------- 📁 Chọn Drive lưu video hành trình ----------
   // Mặc định: Drive của app (qua GOFA). Drive khác: gọi thẳng đoạn mã nhận video cài ở tài khoản Google đó. Mã nối chỉ nằm trong localStorage của máy
