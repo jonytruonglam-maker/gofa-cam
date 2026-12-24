@@ -138,6 +138,7 @@ body.dim #flash{z-index:32}
   <div class="row"><div>Tạm ngưng cảnh báo khi hình mờ/chói<small>Chỉ ngưng khi hình mờ thật (kính bẩn, mưa, sương) hoặc lóa trắng gần hết hình kéo dài vài giây. Nắng, đèn xe ngược chiều không còn làm tắt. Tắt mục này thì camera luôn cảnh báo</small></div><input type="checkbox" class="sw" data-k="blur"></div>
   <div class="row"><div>🌡 Máy nóng thì tự tắt camera, mát lại tự bật<small>Đoán độ nóng qua tốc độ xử lý của máy (trình duyệt không đọc được nhiệt độ)</small></div><input type="checkbox" class="sw" data-k="heat"></div>
   <div class="row"><div>Tự tiết kiệm pin / đỡ nóng máy<small>Giảm tải khi pin dưới 25%, máy chậm, đứng yên; tắt camera khi đứng yên 10 phút</small></div><input type="checkbox" class="sw" data-k="eco"></div>
+  <div class="row"><div>📐 Khung hình rộng hơn (thử)<small>Xin camera khung 4:3 (960×1280) thay vì 720×1280: thấy thêm hai bên đường, biển đặt xa lề ở trong hình lâu hơn. Máy không cho hoặc chạy chậm thì tự về khung cũ. Máy hơi nóng cũng tự về khung cũ. Nếu hình bị phóng to thay vì rộng ra thì tắt mục này</small></div><input type="checkbox" class="sw" data-k="wide"></div>
   <div class="row"><div>🧊 Chế độ mát máy<small>Camera giữ 1280×720 nhưng 15 hình/giây (thay vì 30). Nhận diện xe theo tốc độ: từ 60 km/h như cũ, chạy chậm thưa hơn, đứng yên thưa hẳn. Vẽ khung nhẹ hơn. Biển báo quét như cũ</small></div><input type="checkbox" class="sw" data-k="cool"></div>
   <div class="row"><div>🌙 Tối màn hình<small>Che đen màn hình, camera vẫn quay, vẫn đọc cảnh báo. Chạm màn hình để xem 20 giây. Có nút 🌙/☀ trên khung camera</small></div><input type="checkbox" class="sw" data-k="dim"></div>
   <div class="row"><div>🛠 Tự gửi lỗi cho Claude sửa<small>Lỗi của camera và ảnh biển đọc nghi sai được gửi vào Sheet "Hoa Tiêu – Nhật ký lỗi" trong Drive của anh. Dùng chung công tắc với app: tắt ở đây là tắt cả app</small></div><input type="checkbox" class="sw" id="errLogOn"></div>
@@ -531,6 +532,7 @@ body.dim #flash{z-index:32}
     wakeOn();
     loadModel();
     S.geo = null; S.pedBox = null; S.hist = []; S.lead = null; S.lanes = { L: null, R: null }; S.lsm = null; S.lcf = null; S.ptrk = []; S.vtrk = []; S.qBad = 0; S.blurOn = false;
+    if (cfg.wide) setTimeout(wideCheck, 2500);
     S.sv = []; S.ovV = []; S.ovE = []; S.kzV = []; S.tnV = []; S.kzN = 0; S.sDbg = { ring: 0, ok: 0, notSpeed: 0 }; S.cal = []; S.calStop = 0; S.stillT = 0; S.tlRed = 0; S.tlG = 0; S.tls = []; detLoop(); laneLoop(); drawLoop(); signLoop(); dimApply(); dashStart(); S.posHint = 0; posGuide();
     S.soT = 0; S.soP = null; soUi(); if (cfg.only) setTimeout(function () { if (S.on && cfg.only) toast('Đang ở chế độ chỉ đọc biển báo, không cảnh báo xe', 4000); }, 5500);
     if (!localStorage.getItem('gofacam_hint')) {
@@ -1504,6 +1506,7 @@ body.dim #flash{z-index:32}
       cfg[k] = el.type === 'checkbox' ? (el.checked ? 1 : 0) : +el.value;
       save();
       if (k === 'cool' && S.on) heatSetRes(HEAT.warm);
+      if (k === 'wide' && S.on) { heatSetRes(HEAT.warm); setTimeout(wideCheck, 2500); }
       if (k === 'dim') { DIM.peek = 0; dimApply(); }
       if (k === 'only') soSet(cfg.only);
       if (k === 'dashAll' && cfg.dashAll && !cfg.dash) { cfg.dash = 1; save(); }
@@ -1804,6 +1807,53 @@ body.dim #flash{z-index:32}
     readDigits.q = !!(v && gOk && gb.s >= 0.5 && gb.s - gs >= 0.1 && !(best.v > 0 && best.v !== gb.v));
     return v;
   }
+  // biển đặt xa lề: vòng đỏ còn nhỏ trên hình thu nhỏ 320 → soi thêm dải bên phải trên hình gốc, nét gấp đôi
+  var FSE = 2, fsC = document.createElement('canvas'), fsX = fsC.getContext('2d', { willReadFrequently: true });
+  function farScan(W, SH, yM, now, night, sun, mRd) {
+    var Z = 2, FW = SW * Z, xa = Math.floor(SW * 0.6) * Z, sw = FW - xa, sh = Math.floor(yM * 0.92) * Z, kx = W / FW;
+    if (kx < 1.3 || sh < 40) return;
+    if (fsC.width !== sw || fsC.height !== sh) { fsC.width = sw; fsC.height = sh; }
+    fsX.drawImage(frz(), xa * kx, 0, sw * kx, sh * kx, 0, 0, sw, sh);
+    var d = fsX.getImageData(0, 0, sw, sh).data, n = sw * sh, m = new Uint8Array(n), lab = new Uint8Array(n), st = new Int32Array(n), i;
+    var rT = night ? 55 : 80, gT = night ? 28 : 45, bT = night ? 22 : 35;
+    for (i = 0; i < n; i++) { var r = d[i * 4], g = d[i * 4 + 1], b = d[i * 4 + 2]; if (r > rT && r - g > gT && r - b > bT) m[i] = 1; else if (sun && r > 50 && r - g > Math.max(20, r * 0.24) && r - b > Math.max(16, r * 0.19)) m[i] = 1; }
+    var got = 0;
+    for (i = 0; i < n && got < 4; i++) {
+      if (!m[i] || lab[i]) continue;
+      var sp = 0, x0 = sw, x1 = 0, y0 = sh, y1 = 0, cnt = 0; st[sp++] = i; lab[i] = 1;
+      while (sp) {
+        var p = st[--sp], px = p % sw, py = (p - px) / sw; cnt++;
+        if (px < x0) x0 = px; if (px > x1) x1 = px; if (py < y0) y0 = py; if (py > y1) y1 = py;
+        if (px > 0 && m[p - 1] && !lab[p - 1]) { lab[p - 1] = 1; st[sp++] = p - 1; }
+        if (px < sw - 1 && m[p + 1] && !lab[p + 1]) { lab[p + 1] = 1; st[sp++] = p + 1; }
+        if (py > 0 && m[p - sw] && !lab[p - sw]) { lab[p - sw] = 1; st[sp++] = p - sw; }
+        if (py < sh - 1 && m[p + sw] && !lab[p + sw]) { lab[p + sw] = 1; st[sp++] = p + sw; }
+      }
+      var w = x1 - x0 + 1, h = y1 - y0 + 1;
+      if (cnt < 40 || w < 16 || h < 16 || w > 48 || h > 48) continue;
+      var ar = w / h, fill = cnt / (w * h);
+      if (ar < 0.7 || ar > 1.4 || fill < 0.12 || fill > 0.6) continue;
+      if (x0 < 1 || y0 < 1 || x1 > sw - 2 || y1 > sh - 2) continue;
+      var cx = x0 + w / 2, cy = y0 + h / 2, hit = 0, a, f;
+      for (a = 0; a < 16; a++) { var co = Math.cos(a * Math.PI / 8), si = Math.sin(a * Math.PI / 8), ok = 0; for (f = 0.45; f <= 1.12 && !ok; f += 0.06) { var X = Math.round(cx + co * w / 2 * f), Y = Math.round(cy + si * h / 2 * f); if (X >= 0 && Y >= 0 && X < sw && Y < sh && m[Y * sw + X]) ok = 1; } hit += ok; }
+      if (hit < 14) continue;
+      var red = 0, br = 0, tot = 0, wh = 0, whT = night ? 70 : 110, brT = night ? 55 : 100;
+      if (sun) { var LQ = []; for (var yq = Math.round(y0 + h * 0.3); yq < y0 + h * 0.7; yq++) for (var xq = Math.round(x0 + w * 0.3); xq < x0 + w * 0.7; xq++) LQ.push(lum(d, (yq * sw + xq) * 4)); LQ.sort(function (a, b) { return a - b; }); var p75 = LQ[Math.floor(LQ.length * 0.75)] || 0; if (p75 < 125) { whT = Math.max(55, p75 * 0.85); brT = Math.max(42, p75 * 0.55); } }
+      for (var yy = Math.round(y0 + h * 0.3); yy < y0 + h * 0.7; yy++) for (var xx = Math.round(x0 + w * 0.3); xx < x0 + w * 0.7; xx++) { var k = yy * sw + xx, kp = k * 4, kl = lum(d, kp); tot++; br += kl; if (m[k]) red++; else if (kl >= whT && Math.max(d[kp], d[kp + 1], d[kp + 2]) - Math.min(d[kp], d[kp + 1], d[kp + 2]) < 70) wh++; }
+      if (!tot || red / tot > 0.15 || br / tot < brT || wh / tot < 0.35) continue;
+      var X0 = (xa + x0) / Z, Y0 = y0 / Z, Ws = w / Z, Hs = h / Z, nx = X0 / SW, ny = Y0 / SH, ccx = nx + Ws / SW / 2, ccy = ny + Hs / SH / 2, dup = 0;
+      if (onDet(nx, ny, Ws / SW, Hs / SH)) continue;
+      for (var q = 0; q < mRd.length; q++) if (Math.abs(mRd[q][0] - ccx) < Ws / SW && Math.abs(mRd[q][1] - ccy) < Hs / SH) dup = 1;
+      if (dup) continue;
+      got++; S.sDbg.far = (S.sDbg.far || 0) + 1;
+      var v = readDigits(X0, Y0, Ws, Hs, W / SW);
+      if (v < 0) { S.nsB = { x: ccx, y: ccy, w: Ws / SW, h: Hs / SH, t: now }; continue; }
+      if (!v) continue;
+      snap('tocdo-' + v, { x: nx, y: ny, w: Ws / SW, h: Hs / SH });
+      // xa lề: mỗi lần tối đa 1 phiếu (không cho 1 lần đọc là đủ), cần ít nhất 2 lần cùng số
+      S.sv.push({ v: v, t: now, x: ccx, y: ccy, c: Ws * 320 / SW < 18 ? 0.67 : 1 });
+    }
+  }
   // vòng đỏ khép kín: từ tâm đi ra 16 hướng, hướng nào cũng gặp viền đỏ
   function ringOk(m, x0, y0, w, h, yM) {
     var cx = x0 + w / 2, cy = y0 + h / 2, rx = w / 2, ry = h / 2, hit = 0;
@@ -1875,7 +1925,7 @@ body.dim #flash{z-index:32}
     return BAT && !BAT.charging && BAT.level < 0.25 ? 2 : 1;
   }
   function signStep(now) {
-    var W = vw(), H = vh(), SH = Math.round(SW * H / W);
+    var W = vw(), H = vh(); SW = H > W ? Math.round(Math.min(1.34, Math.max(1, W / 720)) * 320) : 320; var SH = Math.round(SW * H / W);
     if (sc.width !== SW || sc.height !== SH) { sc.width = SW; sc.height = SH; }
     var spv = speed();
     if (spv != null && spv < 5 / 3.6) { S.sv = []; S.ovV = []; S.kzV = []; S.tnV = []; return; }
@@ -1892,7 +1942,7 @@ body.dim #flash{z-index:32}
     var ml = 0, sat = 0; for (i = 0; i < n; i += 16) { var pq = i * 4; ml += lum(d, pq); sat += Math.max(d[pq], d[pq + 1], d[pq + 2]) - Math.min(d[pq], d[pq + 1], d[pq + 2]); } ml = ml * 16 / n; sat = sat * 16 / n;
     var night = ml < 70, rT = night ? 55 : 80, gT = night ? 28 : 45, bT = night ? 22 : 35; S.sNight = night;
     var sun = !night && (ml > 135 || sat < 40); S.sSun = sun; for (i = 0; i < n; i++) { var r = d[i * 4], g = d[i * 4 + 1], b = d[i * 4 + 2]; if (r > rT && r - g > gT && r - b > bT) mask[i] = 1; else if (sun && r > 50 && r - g > Math.max(20, r * 0.24) && r - b > Math.max(16, r * 0.19)) mask[i] = 1; }
-    var lab = new Uint8Array(n), st = new Int32Array(n), found = 0;
+    var lab = new Uint8Array(n), st = new Int32Array(n), found = 0, mRd = [];
     // xét 1 khung vòng đỏ (cả khi tách từ 2 biển gắn sát nhau trên cùng cột)
     function cand(x0, y0, x1, y1, cnt) {
       var w = x1 - x0 + 1, h = y1 - y0 + 1;
@@ -1917,20 +1967,20 @@ body.dim #flash{z-index:32}
         }
         if (cfg.turn !== 0 && tot && red / tot > 0.05 && !onDet(x0 / SW, y0 / SH, w / SW, h / SH)) {
           var tk = turnCheck(x0, y0, w, h, W / SW, night);
-          if (tk) { (S.tnV || (S.tnV = [])).push({ k: tk, t: now, w: w / SW, cx: (x0 + w / 2) / SW }); snap('cam-' + tk, { x: x0 / SW, y: y0 / SH, w: w / SW, h: h / SH }); found++; return; }
+          if (tk) { (S.tnV || (S.tnV = [])).push({ k: tk, t: now, w: w / SW, cx: (x0 + w / 2) / SW }); snap('cam-' + tk, { x: x0 / SW, y: y0 / SH, w: w / SW, h: h / SH }); found++; mRd.push([(x0 + w / 2) / SW, (y0 + h / 2) / SH]); return; }
           if (tnCls.slash) snap('gachcheo', { x: x0 / SW, y: y0 / SH, w: w / SW, h: h / SH });
         }
-        if (cfg.ovt !== 0 && tot && ovCheck(d, mask, x0, y0, w, h, night)) { S.ovB = { w: w / SW, cx: (x0 + w / 2) / SW, t: now }; S.ovV.push(now); snap('camvuot', { x: x0 / SW, y: y0 / SH, w: w / SW, h: h / SH }); found++; return; }
+        if (cfg.ovt !== 0 && tot && ovCheck(d, mask, x0, y0, w, h, night)) { S.ovB = { w: w / SW, cx: (x0 + w / 2) / SW, t: now }; S.ovV.push(now); snap('camvuot', { x: x0 / SW, y: y0 / SH, w: w / SW, h: h / SH }); found++; mRd.push([(x0 + w / 2) / SW, (y0 + h / 2) / SH]); return; }
         if (!tot || red / tot > 0.15 || br / tot < brT || wh / tot < 0.35) { if (dgB) snap('do-giua', dgB); return; }
         var nx = x0 / SW, ny = y0 / SH, skip = false;
         skip = onDet(nx, ny, w / SW, h / SH);
         if (skip) { snap('do-xe', { x: nx, y: ny, w: w / SW, h: h / SH }); return; }
-        found++; S.sDbg.ring++;
+        found++; S.sDbg.ring++; mRd.push([(x0 + w / 2) / SW, (y0 + h / 2) / SH]);
         var v = readDigits(x0, y0, w, h, W / SW);
         snap(v > 0 ? 'tocdo-' + v : v < 0 ? 'taitrong' : 'vongdo', { x: nx, y: ny, w: w / SW, h: h / SH });
         if (v < 0) { S.nsB = { x: nx + w / SW / 2, y: ny + h / SH / 2, w: w / SW, h: h / SH, t: now }; return; }
         if (v) S.sLast = { v: v, t: now, ok: readDigits.q && !readDigits.c, x1: nx + w / SW, y: ny, cx: nx + w / SW / 2, cy: ny + h / SH / 2, h: h / SH };
-        if (v) { S.sDbg.ok++; S.sBox = { x: nx, y: ny, w: w / SW, h: h / SH, v: v, t: now }; S.sv.push({ v: v, t: now, x: nx + w / SW / 2, y: ny + h / SH / 2, c: readDigits.c ? 2 : w < 18 ? 0.67 : 1 }); }
+        if (v) { S.sDbg.ok++; S.sBox = { x: nx, y: ny, w: w / SW, h: h / SH, v: v, t: now }; S.sv.push({ v: v, t: now, x: nx + w / SW / 2, y: ny + h / SH / 2, c: readDigits.c ? 2 : w * 320 / SW < 18 ? 0.67 : 1 }); }
     }
     for (i = 0; i < n && found < 12; i++) {
       if (!mask[i] || lab[i]) continue;
@@ -1952,6 +2002,7 @@ body.dim #flash{z-index:32}
       }
       cand(x0, y0, x1, y1, cnt);
     }
+    if ((S.fsN = (S.fsN || 0) + 1) % FSE === 0) farScan(W, SH, yM, now, night, sun, mRd);
     if (cfg.ovt !== 0 && (ovActive(now) || spdActive(now))) endScan(d, yM, now, night);
     if (cfg.kdc !== 0) kdcScan(d, yM, now, night);
     while (S.ovV.length && now - S.ovV[0] > 3000) S.ovV.shift();
@@ -2567,7 +2618,24 @@ body.dim #flash{z-index:32}
 
   // ---------- 🧊 Mát máy + 🌙 tối màn hình ----------
   function still() { return !!(S.stillT && Date.now() - S.stillT > 3000); }
-  function camRes() { return { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: cfg.cool ? { ideal: 15, max: 15 } : { ideal: 30 } }; }
+  // khung rộng (thử): xin 4:3 thay 16:9; máy không cho thì tự về khung cũ và báo
+  function wideCheck() {
+    if (!cfg.wide || !S.on || HEAT.warm) return;
+    try {
+      var tr = S.stream && S.stream.getVideoTracks()[0], st = tr && tr.getSettings ? tr.getSettings() : {}, a = st.width, b = st.height;
+      if (!a || !b) return;
+      var r = Math.max(a, b) / Math.min(a, b), fr = st.frameRate || 30;
+      if (r > 1.5 || fr < (cfg.cool ? 12 : 18)) { cfg.wide = 0; save(); var e = document.querySelector('[data-k="wide"]'); if (e) e.checked = false; camApply(tr, camRes()); toast(r > 1.5 ? 'Máy không cho khung rộng hơn, camera vẫn dùng khung cũ' : 'Khung rộng làm camera chậm, đã về khung cũ', 4500); }
+      else toast('📐 Khung rộng ' + Math.min(a, b) + '×' + Math.max(a, b) + ' – nếu hình bị phóng to thay vì rộng ra, tắt mục này', 4500);
+    } catch (e) {}
+  }
+  function camApply(tr, c) {
+    var st = tr.getSettings ? tr.getSettings() : {}, cur = Math.min(st.width || 0, st.height || 0), mr = DASH.rec, cut = !!(mr && cur && c.height && c.height.ideal !== cur);
+    if (cut) { DASH.rec = null; clearTimeout(DASH.segT); dashHalt(mr); }
+    var go = function () { if (cut && !DASH.rec && dashWant()) dashSeg(true); };
+    tr.applyConstraints(c).then(go, go);
+  }
+  function camRes() { return { width: { ideal: 1280 }, height: { ideal: cfg.wide ? 960 : 720 }, frameRate: cfg.cool ? { ideal: 15, max: 15 } : { ideal: 30 } }; }
   function detGap() { if (!cfg.cool) return 130; if (still()) return 500; var v = speed(); return v == null || v >= 16.6 ? 130 : v >= 8.3 ? 150 : 190; }
   function laneGap() { if (!cfg.cool) return 85; if (still()) return 1000; var v = speed(); return v != null && v < 8.3 ? 130 : 85; }
   function drawGap() { if (dimOn()) return 500; if (cfg.only) return 200; if (!cfg.cool) return 66; return still() ? 250 : 100; }
@@ -2601,7 +2669,7 @@ body.dim #flash{z-index:32}
   function heatSetRes(low) {
     try {
       var tr = S.stream && S.stream.getVideoTracks()[0]; if (!tr || !tr.applyConstraints) return;
-      tr.applyConstraints(low ? { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 10, max: 12 } } : camRes()).catch(function () {});
+      camApply(tr, low ? { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 10, max: 12 } } : camRes());
     } catch (e) {}
   }
   function heatCheck() {
