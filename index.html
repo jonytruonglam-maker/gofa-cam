@@ -326,14 +326,15 @@ body.dim #flash{z-index:32}
   function $(id) { return document.getElementById(id); }
 
   // ---------- Cài đặt ----------
-  var DEF = { heat: 1, up: 1, upWifi: 1, fcw: 1, hw: 1, go: 1, ldw: 1, ldwMin: 50, voice: 1, beep: 1, draw: 1, fNorm: 0.69, cx: 0.5, hor2: 0, hood: 0, big: 0, sign: 1, kdc: 1, ovt: 1, turn: 1, snap: 1, blur: 1, opp: 1, tl: 1, ped: 1, acal: 1, eco: 1, crop: 1, size: 0, cool: 1, dim: 0, dash: 0, dashAll: 0, dashG: 1, dashCap: 1024, dashUp: 1, ageo: 1, carW: 1.7, carOff: 0.15, only: 0, vo: 0, wide: 1 };
+  var DEF = { heat: 1, up: 1, upWifi: 1, fcw: 1, hw: 1, go: 1, ldw: 1, ldwMin: 50, voice: 1, beep: 1, draw: 1, fNorm: 0.69, cx: 0.5, hor2: 0, hood: 0, big: 0, sign: 1, kdc: 1, ovt: 1, turn: 1, snap: 1, blur: 1, opp: 1, tl: 1, ped: 1, acal: 1, eco: 1, crop: 1, size: 0, cool: 1, dim: 0, dash: 0, dashAll: 0, dashG: 1, dashCap: 1024, dashUp: 1, ageo: 1, carW: 1.7, carOff: 0.13, only: 0, vo: 0, wide: 1 };
   function HOR() { return cfg.hor2 || S.ah || (vh() > vw() ? 0.36 : 0.45); }
   function HOOD() { var h = cfg.hood || (vh() > vw() ? 0.52 : 0.88); return Math.max(h, HOR() + 0.1); }
   var cfg = Object.assign({}, DEF);
   try { Object.assign(cfg, JSON.parse(localStorage.getItem('gofacam_cfg') || '{}')); } catch (e) {}
   function save() { try { localStorage.setItem('gofacam_cfg', JSON.stringify(cfg)); } catch (e) {} }
   cfg.ageo = 1; cfg.carW = DEF.carW;   // không còn dòng cài đặt: luôn tự canh theo mép capô, bề ngang xe cố định
-  if (!cfg.offD) { cfg.offD = 1; if (!cfg.carOff) cfg.carOff = DEF.carOff; save(); }   // ai đã tự dời thì giữ nguyên số đó
+  // giữa xe nằm bên phải ống kính 13 cm: anh đo tay 24/12, kính bên tài 54 cm, bên phụ 80 cm. Thay số ước lượng 15 cm một lần, số khác thì giữ
+  if (cfg.offD !== 2) { if (cfg.offD ? cfg.carOff === 0.15 : !cfg.carOff || cfg.carOff === 0.15) cfg.carOff = DEF.carOff; cfg.offD = 2; save(); }
   if (cfg.only && cfg.vo) cfg.vo = 0;
   if (!cfg.w2) { cfg.w2 = 1; cfg.wide = 1; save(); }   // khung rộng nay chỉ dùng lúc chỉ đọc biển nên bật sẵn
   cfg.cmode = cfg.only ? 1 : cfg.vo ? 2 : 0;
