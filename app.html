@@ -360,7 +360,7 @@
   .leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--surface);color:var(--ink);box-shadow:var(--shadow-float)}
   .leaflet-popup-content-wrapper{border-radius:16px}
   #dataChip{position:absolute;z-index:520;left:50%;bottom:100px;transform:translateX(-50%);display:flex;align-items:center;height:30px;padding:0 12px;border-radius:999px;background:var(--surface);color:var(--ink-2);font:600 12px/16px "Be Vietnam Pro",sans-serif;box-shadow:var(--shadow-float);pointer-events:none;white-space:nowrap}
-  #dataChip.st-ok{display:none}
+  #dataChip.st-ok{display:none} #temp{position:absolute;left:212px;top:8px;width:48px;height:72px;border-radius:16px;background:var(--surface);color:var(--muted);box-shadow:var(--shadow-float);display:none;flex-direction:column;align-items:center;justify-content:center;gap:3px;box-sizing:border-box} #temp svg{width:24px;height:24px;display:block} #temp b{font:700 20px/24px var(--numfont);color:var(--ink);margin-right:-4px} #temp.warm{background:var(--warn);color:var(--on-warn)} #temp.warm b{color:var(--on-warn)} #temp.hot{background:var(--danger);color:var(--on-danger)} #temp.hot b{color:var(--on-danger)}
   #signs{width:260px;height:190px} #limit{width:88px;height:88px;border-width:11px;font-size:calc(42px * var(--ns));padding-top:2px} #limit.unknown{font-size:26px} #limit small{bottom:1px;font-size:10px} #speed{left:96px;top:8px;width:auto;min-width:104px;height:72px;padding:0 12px 0 14px;border:0;border-radius:16px;background:var(--surface);color:var(--ink);box-shadow:var(--shadow-float);justify-content:flex-start;gap:4px} #speed::after{content:'km/h';font-family:"Be Vietnam Pro",system-ui,sans-serif;font-size:14px;font-weight:600;color:var(--muted);align-self:flex-end;margin-bottom:16px} #speed.over{background:var(--danger);border:0;color:var(--on-danger)} #speed.over::after{color:rgba(255,255,255,.85)} #signs #road{position:absolute;left:0;top:98px;transform:none;font-size:16px;font-weight:800;padding:8px 14px;border-radius:999px;max-width:calc(100vw - 92px);box-sizing:border-box} #signs #road.two{display:-webkit-box!important;white-space:normal;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.2;border-radius:16px;padding:6px 12px} #signs #kdc{position:absolute;left:0;top:142px;transform:none;width:auto;pointer-events:auto;background:var(--surface);border-radius:999px;padding:4px 12px 4px 4px;box-shadow:var(--shadow-float);white-space:nowrap} #signs #kdc svg{width:32px;height:32px;display:inline-block;vertical-align:middle;margin:0 6px 0 0;filter:none} #signs #kdc small,body.light #signs #kdc small{display:inline;font-size:13px;font-weight:600;color:var(--ink);text-shadow:none;vertical-align:middle} #signbar{top:212px} #workPop{width:236px} #workPop .wpGrid.v84{grid-template-columns:repeat(3,1fr)} #btnTraffic.wpIcon{pointer-events:auto} </style>
 </head>
 <body>
@@ -368,7 +368,7 @@
 
 <div id="signs">
   <div id="limit" class="unknown">--<small></small></div>
-  <div id="speed">0</div>
+  <div id="speed">0</div> <div id="temp" aria-label="Nhiệt độ máy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"/><path d="M12 9v8"/></svg><b></b></div>
 </div>
 <div id="road"></div>
 <div id="kdc" style="display:none"></div>
@@ -5352,5 +5352,5 @@ function start(){try{walk(document.body)}catch(e){}mo.observe(document.body,{chi
 if(document.body)start();else document.addEventListener('DOMContentLoaded',start);
 })();
 </script>
-</body>
+<script>(function(){ var h=window.HoaTieuApp,el=document.getElementById('temp'),sp=document.getElementById('speed');if(!h||!el||!sp||typeof h.heat!=='function')return;var num=el.querySelector('b');function place(){el.style.left=(sp.offsetLeft+sp.offsetWidth+8)+'px'}function tick(){var o=null;try{o=JSON.parse(h.heat())}catch(e){}var c=o?Math.round(o.t*0.1):0;if(!(c>0&&c<100)){el.style.display='none';return}el.className=c>=46||o.s>=3?'hot':(c>=43||o.s>=2?'warm':'');num.textContent=c+'°';el.style.display='flex';place()}tick();setInterval(tick,10000);if(window.ResizeObserver)new ResizeObserver(place).observe(sp);window.addEventListener('resize',place);})();</script></body>
 </html>
