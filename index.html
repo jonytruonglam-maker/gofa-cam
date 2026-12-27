@@ -2347,9 +2347,48 @@ body.dim #flash{z-index:32}
     if (c >= 0.5) { townLike.o = [townCorr(L, w, u, townT[1]), townCorr(L, w, u, townT[2])]; if (Math.max(townLike.o[0], townLike.o[1]) > c + TM) return 0; } // biển thật lệch nhiều nhất 0,14; biển qua đường từ 0,2
     return c;
   }
+  // ---------- Lượt xét thêm cho biển khu dân cư bị nghiêng hoặc cành cây che một góc ----------
+  // Bước dò nhanh đòi dải xanh trên và dưới nằm ngang, đứt vì biển nghiêng hay lá che là bỏ. Lượt này so thẳng với hình mẫu trên ảnh gốc,
+  // chấp nhận nghiêng tới khoảng 10 độ, nhưng đòi chặt hơn: giống hình mẫu, nền phải xanh, nhà phải trắng.
+  // Trả { s: độ giống, a: phần nền đúng màu xanh, b: phần nhà đúng màu trắng, g: vạch đỏ chéo (0..1), g0: vạch đỏ trên đường chéo kia }
+  var town2T = null;
+  function town2(x0, y0, w, h, k) {
+    var i, j, q, sz = Math.max(w * 1.5, h * 1.7, w + h), u = SMN / sz, R0 = { s: -1, a: 0, b: 0, g: 0, g0: 0 }, D;
+    if (!townT) townT = HMK.map(townTpl);
+    if (!town2T) { town2T = new Float32Array(96); for (j = 0; j < 8; j++) for (i = 0; i < 12; i++) town2T[j * 12 + i] = (townT[0][j * 48 + i * 2] + townT[0][j * 48 + i * 2 + 1] + townT[0][j * 48 + 24 + i * 2] + townT[0][j * 48 + 25 + i * 2]) / 4; }
+    try { D = smCrop(x0 + w / 2, y0 + h / 2, sz, k); } catch (e) { return R0; }
+    var L = new Float32Array(SMN * SMN); for (i = 0; i < L.length; i++) L[i] = Math.min(D[i * 4], D[i * 4 + 1] + 25);
+    function cor(T, NX, NY, cx, cy, W, H, sk) {
+      var gx = W / NX, gy = H / NY, X = cx - W / 2 + gx / 2, Y = cy - H / 2 + gy / 2 - sk * W / 2, sm = 0, sq = 0, st = 0, t0 = 0, t2 = 0, n = NX * NY;
+      for (j = 0; j < NY; j++) for (i = 0; i < NX; i++) { var px = (X + i * gx + 0.5) | 0, py = (Y + j * gy + sk * W * (i + 0.5) / NX + 0.5) | 0; px = px < 0 ? 0 : px >= SMN ? SMN - 1 : px; py = py < 0 ? 0 : py >= SMN ? SMN - 1 : py; var v = L[py * SMN + px], t = T[j * NX + i]; sm += v; sq += v * v; st += v * t; t0 += t; t2 += t * t; }
+      var va = sq / n - sm * sm / n / n, vt = t2 / n - t0 * t0 / n / n; return va < 64 ? -1 : (st / n - sm * t0 / n / n) / Math.sqrt(va * vt);
+    }
+    var c0 = SMN / 2, B = { s: -1 }, wu = w * u;
+    for (var a = 0; a < 5; a++) for (var b = 0; b < 3; b++) for (q = -2; q <= 2; q++) { var W = wu * [0.82, 0.92, 1.02, 1.12, 1.24][a], H = W * [0.68, 0.77, 0.87][b];
+      for (var dx = -2; dx <= 2; dx++) for (var dy = -4; dy <= 4; dy++) { var s = cor(town2T, 12, 8, c0 + dx * 0.07 * wu, c0 + dy * 0.075 * wu, W, H, q * 0.085); if (s > B.s) B = { s: s, x: c0 + dx * 0.07 * wu, y: c0 + dy * 0.075 * wu, W: W, H: H, k: q * 0.085 }; } }
+    if (B.s < 0.5) { R0.s = B.s; return R0; }
+    B.s = -1; var C = B; // tinh chỉnh quanh chỗ khớp nhất
+    for (var it = 0, st = 1; it < 3; it++, st /= 2) { var O = C; for (var m = 0; m < 5; m++) for (var sg = -1; sg <= 1; sg++) { var P = { x: C.x + (m === 0 ? sg * 0.035 * wu * st : 0), y: C.y + (m === 1 ? sg * 0.035 * wu * st : 0), W: C.W * (m === 2 ? 1 + sg * 0.05 * st : 1), H: C.H * (m === 3 ? 1 + sg * 0.06 * st : 1), k: C.k + (m === 4 ? sg * 0.04 * st : 0) }; P.s = cor(townT[0], 24, 16, P.x, P.y, P.W, P.H, P.k); if (P.s > C.s) C = P; } }
+    function pt(fx, fy) { var X = Math.round(C.x + (fx - 0.5) * C.W), Y = Math.round(C.y + (fy - 0.5) * C.H + C.k * C.W * (fx - 0.5)); return X < 0 || Y < 0 || X >= SMN || Y >= SMN ? -1 : (Y * SMN + X) * 4; }
+    var nb = 0, tb = 0, nw = 0, tw = 0, lb = 0, lw = 0, T = townT[0], tm = 1e9, tM = -1e9; for (i = 0; i < T.length; i++) { tm = Math.min(tm, T[i]); tM = Math.max(tM, T[i]); }
+    for (var pass = 0; pass < 2; pass++) { for (j = 0; j < 16; j++) for (i = 0; i < 24; i++) { var tv = (T[j * 24 + i] - tm) / (tM - tm); if (tv > 0.15 && tv < 0.85) continue; q = pt((i + 0.5) / 24, (j + 0.5) / 16); if (q < 0) continue; var r = D[q], g = D[q + 1], bl = D[q + 2], l = 0.3 * r + 0.59 * g + 0.11 * bl;
+      if (tv <= 0.15) { if (!pass) { tb++; lb += l; if (bl - r > bl * 0.3 && bl > g) nb++; } } else if (!pass) { tw++; lw += l; } else if (l > lb + (lw - lb) * 0.4 && bl - r < bl * 0.3) nw++; } if (!pass) { lb /= tb || 1; lw /= tw || 1; } }
+    // hai tháp trắng, giữa và hai bên tháp là nền xanh: tam giác, dải chữ, tấm chắn bùn không có
+    function av(xa, xb, ya, yb) { var m = 0, n = 0; for (var yy = 0; yy < 5; yy++) for (var xx = 0; xx < 4; xx++) { var e = pt(xa + (xb - xa) * xx / 3, ya + (yb - ya) * yy / 4); if (e < 0) continue; m += L[e / 4]; n++; } return n ? m / n : 0; }
+    var tk = -9; for (var o = -2; o <= 2; o++) { var t1 = av(0.215 + o * 0.02, 0.295 + o * 0.02, 0.27, 0.44), t2a = av(0.545 + o * 0.02, 0.675 + o * 0.02, 0.24, 0.42), gp = av(0.38 + o * 0.02, 0.47 + o * 0.02, 0.22, 0.4), gl = av(0.06, 0.13, 0.22, 0.4), gr = av(0.8, 0.93, 0.2, 0.36), v0 = Math.min(t1 - Math.max(gp, gl), t2a - Math.max(gp, gr)) / Math.max(20, lw - lb); if (v0 > tk) tk = v0; }
+    // vạch chéo đỏ (kể cả phai, tối): trên nền xanh thì đỏ hơn hẳn nền mà vẫn tối, trên nhà trắng thì đỏ hơn xanh lục
+    var rgb = 0; tb = 0; for (j = 0; j < 16; j++) for (i = 0; i < 24; i++) { if ((T[j * 24 + i] - tm) / (tM - tm) > 0.15) continue; q = pt((i + 0.5) / 24, (j + 0.5) / 16); if (q >= 0 && D[q + 2] - D[q] > D[q + 2] * 0.3) { rgb += D[q] - D[q + 1]; tb++; } } rgb /= tb || 1;
+    function dia(rev, off) { var n = 0, N = 0; for (var t = 0; t < 24; t++) { var f = 0.04 + 0.92 * t / 23, fy = (rev ? 1 - f : f) + off, ok = 0; if (fy < 0.03 || fy > 0.97) continue; N++; for (var e = -1; e <= 1 && !ok; e++) { q = pt(f, fy + e * 0.035); if (q < 0) continue; var r = D[q], g = D[q + 1], l = 0.3 * r + 0.59 * g + 0.11 * D[q + 2]; if (r - g >= 14 && r - D[q + 2] >= -35 || l < lb + (lw - lb) * 0.35 && r - g - rgb >= 40 && r - D[q + 2] >= -60) ok = 1; } n += ok; } return N ? n / N : 0; }
+    var g1 = dia(true, 0), g0 = Math.max(dia(false, 0), dia(true, 0.24), dia(true, -0.24));
+    // vạch mờ, tím: trên phần nền xanh, dọc đường chéo đỏ hơn hai đường song song bao nhiêu
+    function hue(off) { var A = []; for (var t = 0; t < 30; t++) { var f = 0.04 + 0.92 * t / 29, fy = 1 - f + off, bv = -999; if (fy < 0.03 || fy > 0.97) continue; for (var e = -1; e <= 1; e++) { q = pt(f, fy + e * 0.03); if (q < 0) continue; var r = D[q], g = D[q + 1], l = 0.3 * r + 0.59 * g + 0.11 * D[q + 2]; if (l > lb + (lw - lb) * 0.45) continue; if (r - g > bv) bv = r - g; } if (bv > -999) A.push(bv); } A.sort(function (x, y) { return x - y; }); return A.length > 5 ? A[A.length >> 1] : -99; }
+    var hv = hue(0) - Math.max(hue(0.2), hue(-0.2));
+    var cs = C.s; C = { x0: x0 + w / 2 + (C.x - C.W / 2 - c0) / u, y0: y0 + h / 2 + (C.y - C.H / 2 - c0) / u, w0: C.W / u, h0: C.H / u }; // chỗ khớp, đơn vị khung dò
+    return { h: hv, s: cs, a: tb ? nb / tb : 0, b: tw ? nw / tw : 0, g: g1, g0: g0, d: lw - lb, tk: tk, C: C };
+  }
   function kdcScan(d, yM, now, night) {
     var hint = S.kzHint && now < S.kzHint.until ? S.kzHint : null;
-    var n = SW * yM, m = new Uint8Array(n), wk = new Uint8Array(n), lab, st = new Int32Array(n), i, hit = 0, nw = 0, pass;
+    var n = SW * yM, m = new Uint8Array(n), wk = new Uint8Array(n), lab, st = new Int32Array(n), i, hit = 0, nw = 0, pass, n2d = 0, kzAlt = 0;
     for (i = 0; i < n; i++) {
       var p = i * 4, r = d[p], g = d[p + 1], b = d[p + 2];
       if (b > (night ? 50 : 62) && b - r > b * 0.5 && b - g > 12 && g < b * 0.78 && r < (night ? 70 : 100) && lum(d, p) < (night ? 110 : 145)) m[i] = 1;
@@ -2406,9 +2445,20 @@ body.dim #flash{z-index:32}
       }
       if (cc >= cand.length) continue;
       hit = kdcBox(d, m, x0, y0, w, h, y1, yM, night);
+      if (hit <= 0 && w >= 15 && w / h >= 0.75 && w / h <= 2.6 && n2d < 3) {
+        n2d++; var E2 = town2(x0, y0, w, h, vw() / SW);
+        // biển hết: có vạch chéo đỏ rõ. Biển vào: đòi giống hẳn, đủ hai tháp, nhà trắng rõ, không gợn đỏ, đủ to để thấy được vạch chéo nếu có; lưng chừng thì chờ khung sau
+        var sl2 = E2.g >= 0.38 && E2.g - E2.g0 >= 0.14 || E2.h >= 16 && E2.g >= 0.05, e2 = 0;
+        if (E2.a >= 0.6 && E2.b >= 0.4 && E2.d >= 30) {
+          if (sl2 && E2.s >= 0.66 && (E2.tk >= 0.6 || E2.tk >= 0.45 && E2.g >= 0.55 && E2.g - E2.g0 >= 0.3 && E2.h >= 20)) e2 = 2;
+          else if (!sl2 && (E2.s >= 0.74 && E2.tk >= 0.9 && E2.b >= 0.7 || E2.s >= 0.82 && E2.tk >= 0.6 && E2.b >= 0.9) && E2.g <= 0.07 && E2.g0 <= 0.1 && E2.h < 7 && E2.h > -30 && E2.C.w0 >= 18) e2 = 1;
+        }
+        if (e2) { hit = e2; kzAlt = 1; x0 = E2.C.x0; w = E2.C.w0; S.kzY = E2.C.y0; S.kzH = E2.C.h0; }
+      } else if (hit === 1) { var E4 = town2(x0, y0, w, h, vw() / SW); if (E4.s >= 0.7 && E4.tk >= 0.6 && E4.h >= 18) hit = 2; }
       // biển bên trái đường (thường ở ngã ba, ngã tư, dành cho đường khác): không tính
       if (hit > 0) { var cxr = (x0 + w / 2) / SW - (cfg.cx != null ? cfg.cx : 0.5); if (cxr < -0.2 || cxr * SW / w < -1.5) hit = -2; }
-      if (hit > 0) { var tl = townLike(x0, S.kzY != null ? S.kzY : y0, w, S.kzH || h, vw() / SW); S.kzL = tl; if (tl >= (hit === 2 ? 0.64 : 0.68)) { if (tl >= 0.7 || now - (S.kzQ || 0) <= 4000) S.kzP = now; S.kzQ = now; } S.kzB = { w: w / SW, cx: (x0 + w / 2) / SW, t: now }; }
+      if (hit > 0 && kzAlt) { S.kzL = 1; S.kzP = now; S.kzB = { w: w / SW, cx: (x0 + w / 2) / SW, t: now }; }
+      else if (hit > 0) { var tl = townLike(x0, S.kzY != null ? S.kzY : y0, w, S.kzH || h, vw() / SW); S.kzL = tl; if (tl >= (hit === 2 ? 0.64 : 0.68)) { if (tl >= 0.7 || now - (S.kzQ || 0) <= 4000) S.kzP = now; S.kzQ = now; } S.kzB = { w: w / SW, cx: (x0 + w / 2) / SW, t: now }; }
       var kH = SW * vh() / vw();
       if (hit) snap(hit === 2 ? 'kdc-het' : hit === -2 ? 'kdc-trai' : hit > 0 ? 'kdc-vao' : 'kdc-loai', { x: x0 / SW, y: (S.kzY != null ? S.kzY : y0) / kH, w: w / SW, h: (S.kzH || h) / kH });
       if (hit < 0) hit = 0;
