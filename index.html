@@ -141,7 +141,6 @@ body.dim #flash{z-index:32}
   <div class="row"><div>Tự tiết kiệm pin / đỡ nóng máy<small>Giảm tải khi pin dưới 25%, máy chậm, đứng yên; tắt camera khi đứng yên 10 phút</small></div><input type="checkbox" class="sw" data-k="eco"></div>
   <div class="row"><div>📐 Khung rộng khi chỉ đọc biển<small>Ở chế độ Chỉ đọc biển, camera xin khung 4:3 (960×1280) thay vì 720×1280: thấy thêm hai bên đường, biển đặt xa lề ở trong hình lâu hơn. Khi có nhận xe, camera luôn dùng khung thường. Máy không cho, chạy chậm hoặc hơi nóng thì dùng khung thường. Nếu hình bị phóng to thay vì rộng ra thì tắt mục này</small></div><input type="checkbox" class="sw" data-k="wide"></div>
   <div class="row"><div>🧪 Bộ nhận xe mới (thử)<small id="nxTxt">Chỉ nhìn phần mặt đường nên thấy được nhiều xe hơn. Phần đọc biển vẫn dùng bộ cũ. Tắt mục này là camera chạy y như trước</small></div><input type="checkbox" class="sw" data-k="nx"></div>
-  <div class="row"><div>🧪 Đọc biển bằng bộ học (thử)<small id="hbTxt">Đọc biển khu dân cư, tốc độ tối đa, cấm vượt, hết cấm bằng bộ đã học từ ảnh. Tắt mục này là camera đọc y như trước</small></div><input type="checkbox" class="sw" data-k="hb"></div>
   <div class="row"><div>Biển anh đã báo sai: <b id="boN">0</b><small>Chạm biểu tượng biển trên khung camera là bỏ biển đó. Lần sau qua đúng chỗ, đúng chiều, camera không hiện nữa</small></div><button id="boR" style="min-height:40px;padding:0 12px;border:0;border-radius:10px;background:#33454c;color:#fff;font-weight:700">Xoá danh sách</button></div>
   <div class="row"><div>🧊 Chế độ mát máy<small>Camera giữ 1280×720 nhưng 15 hình/giây (thay vì 30). Nhận diện xe theo tốc độ: từ 60 km/h như cũ, chạy chậm thưa hơn, đứng yên thưa hẳn. Vẽ khung nhẹ hơn. Biển báo quét như cũ</small></div><input type="checkbox" class="sw" data-k="cool"></div>
   <div class="row"><div>🌙 Tối màn hình<small>Che đen màn hình, camera vẫn quay, vẫn đọc cảnh báo. Chạm màn hình để xem 20 giây. Có nút 🌙/☀ trên khung camera</small></div><input type="checkbox" class="sw" data-k="dim"></div>
@@ -329,11 +328,12 @@ body.dim #flash{z-index:32}
   function $(id) { return document.getElementById(id); }
 
   // ---------- Cài đặt ----------
-  var DEF = { heat: 1, up: 1, upWifi: 1, fcw: 1, hw: 1, go: 1, ldw: 1, ldwMin: 50, voice: 1, beep: 1, draw: 1, fNorm: 0.69, cx: 0.5, hor2: 0, hood: 0, big: 0, sign: 1, kdc: 1, ovt: 1, turn: 1, snap: 1, blur: 1, opp: 1, tl: 1, ped: 1, acal: 1, eco: 1, crop: 1, size: 0, cool: 1, dim: 0, dash: 0, dashAll: 0, dashG: 1, dashCap: 1024, dashUp: 1, ageo: 1, carW: 1.7, carOff: 0.13, only: 0, vo: 0, wide: 1, nx: 0, hb: 0 };
+  var DEF = { heat: 1, up: 1, upWifi: 1, fcw: 1, hw: 1, go: 1, ldw: 1, ldwMin: 50, voice: 1, beep: 1, draw: 1, fNorm: 0.69, cx: 0.5, hor2: 0, hood: 0, big: 0, sign: 1, kdc: 1, ovt: 1, turn: 1, snap: 1, blur: 1, opp: 1, tl: 1, ped: 1, acal: 1, eco: 1, crop: 1, size: 0, cool: 1, dim: 0, dash: 0, dashAll: 0, dashG: 1, dashCap: 1024, dashUp: 1, ageo: 1, carW: 1.7, carOff: 0.13, only: 0, vo: 0, wide: 1, nx: 0, hb: 1 };
   function HOR() { return cfg.hor2 || S.ah || (vh() > vw() ? 0.36 : 0.45); }
   function HOOD() { var h = cfg.hood || (vh() > vw() ? 0.52 : 0.88); return Math.max(h, HOR() + 0.1); }
   var cfg = Object.assign({}, DEF);
   try { Object.assign(cfg, JSON.parse(localStorage.getItem('gofacam_cfg') || '{}')); } catch (e) {}
+  cfg.hb = 1;   // bộ học đọc biển luôn chạy, kể cả máy từng tắt; bộ cũ chỉ đọc thay khi chưa tải được tệp
   function save() { try { localStorage.setItem('gofacam_cfg', JSON.stringify(cfg)); } catch (e) {} }
   cfg.ageo = 1; cfg.carW = DEF.carW;   // không còn dòng cài đặt: luôn tự canh theo mép capô, bề ngang xe cố định
   // giữa xe nằm bên phải ống kính 13 cm: anh đo tay 24/12, kính bên tài 54 cm, bên phụ 80 cm. Thay số ước lượng 15 cm một lần, số khác thì giữ
@@ -1473,7 +1473,6 @@ body.dim #flash{z-index:32}
       if (k === 'wide' && S.on) { heatSetRes(HEAT.warm); setTimeout(wideCheck, 2500); }
       if (k === 'dim') { DIM.peek = 0; dimApply(); }
       if (k === 'nx') nxSet();
-      if (k === 'hb') { if (!cfg.hb) toast('Đọc biển như cũ', 2500); else hbLoad(); }
       if (k === 'cmode') modeSet(cfg.cmode, 1);
       if (k === 'dashAll' && cfg.dashAll && !cfg.dash) { cfg.dash = 1; save(); }
       if (k === 'dash' && !cfg.dash && cfg.dashAll) { cfg.dashAll = 0; save(); }
@@ -2532,8 +2531,8 @@ body.dim #flash{z-index:32}
   async function hbLoad() {
     if (!cfg.hb || S.hb || S.hbL) return;
     S.hbL = 1;
-    try { var J = await (await fetch('hoc-bien.json?v=3012')).json(), L = hbParse(J.kdc), R = hbParse(J.tron), z = hbNet(L, new Float32Array(4800), 40), z2 = hbNet(R, new Float32Array(4800), 40); if (!(z[0] >= 0 && z[0] <= 1 && z2.length === 18 && z2[0] >= 0)) throw 0; S.hbR = R; S.hb = L; toast('🧪 Đang đọc biển bằng bộ học', 3000); }
-    catch (e) { toast('Không tải được bộ học, camera vẫn đọc biển như cũ', 4500); }
+    try { var J = await (await fetch('hoc-bien.json?v=3012')).json(), L = hbParse(J.kdc), R = hbParse(J.tron), z = hbNet(L, new Float32Array(4800), 40), z2 = hbNet(R, new Float32Array(4800), 40); if (!(z[0] >= 0 && z[0] <= 1 && z2.length === 18 && z2[0] >= 0)) throw 0; S.hbR = R; S.hb = L; S.hbF = 0; }
+    catch (e) { S.hbF = (S.hbF || 0) + 1; if (S.hbF === 1) toast('Mạng yếu, tạm đọc biển bằng bộ cũ', 3500); setTimeout(function () { if (S.on) hbLoad(); }, Math.min(120000, 10000 * S.hbF)); }
     S.hbL = 0;
   }
   function kdcScan(d, yM, now, night) {
@@ -2695,6 +2694,16 @@ body.dim #flash{z-index:32}
   }
   // ---------- Biển hết cấm vượt (DP.133): nền trắng, vạch chéo đen; chỉ dò khi đang cấm vượt ----------
   var EW = 640, ec = document.createElement('canvas'), ex = ec.getContext('2d', { willReadFrequently: true });
+  // phần giữa biển hết cấm chỉ có trắng, xám, đen: tỉ lệ điểm có màu (logo tím, hoa, áo) phải ít
+  var ENC = 0.5;
+  function enClr(d, SW, yM, cx, cy, M) {
+    var n = 0, c = 0, R = M * 0.3, q = Math.max(1, M / 24);
+    for (var y = cy - R; y <= cy + R; y += q) for (var x = cx - R; x <= cx + R; x += q) {
+      var X = Math.round(x), Y = Math.round(y); if (X < 0 || Y < 0 || X >= SW || Y >= yM) continue;
+      var k = (Y * SW + X) * 4, a = Math.max(d[k], d[k + 1], d[k + 2]), b = Math.min(d[k], d[k + 1], d[k + 2]); n++; if (a - b > 30 && a - b > a * 0.22) c++;
+    }
+    return n ? c / n : 1;
+  }
   function endScan(d0, yM0, now, night) {
     var SW = EW, W0 = vw(), H0 = vh(), EH = Math.round(EW * H0 / W0), hbE = 0;
     if (ec.width !== EW || ec.height !== EH) { ec.width = EW; ec.height = EH; }
@@ -2727,7 +2736,7 @@ body.dim #flash{z-index:32}
       if (cfg.hb && S.hbR) { // bộ học quyết định: hết cấm vượt hay hết mọi lệnh cấm; lưỡng lự thì chỉ hết cấm vượt
         if (hbE++ >= 5) break;
         var hs = vw() / EW, hr = hbRound(x0 + w / 2, y0 + h / 2, Math.max(w, h), hs, 1.5, 1.85), pe = hr.a[16] + hr.a[17];
-        if (pe < 0.9) continue;
+        if (pe < 0.95 || enClr(d, SW, yM, x0 + w / 2, y0 + h / 2, Math.max(w, h)) > ENC) continue;
         S.ovE.push({ t: now, all: hr.a[17] >= 0.9, x: x0 + w / 2, y: y0 + h / 2, w: Math.max(w, h) }); break;
       }
       // dải chéo: một đường chéo tối, hai góc còn lại sáng (nền trắng)
@@ -2754,7 +2763,7 @@ body.dim #flash{z-index:32}
     if (cfg.hb && S.hbR) {
       var eL = S.ovE[S.ovE.length - 1]; if (!eL || eL.t !== now) return;
       var eg = S.ovE.filter(function (z) { return Math.abs(z.x - eL.x) < eL.w * 2.2 && Math.abs(z.y - eL.y) < eL.w * 1.6 && z.w < eL.w * 1.25 && z.w > eL.w * 0.4; });
-      if (eg.length >= 3 && eL.w >= eg[0].w * 1.04) { var ea = eg.filter(function (z) { return z.all; }).length; S.ovE = []; S.enB = { x: (eL.x - eL.w / 2) / EW, y: (eL.y - eL.w / 2) / EH, w: eL.w / EW, h: eL.w / EH, t: now }; ovEnd(now, ea * 3 >= eg.length * 2); }
+      if (eg.length >= 3 && eL.w >= eg[0].w * 1.12) { var ea = eg.filter(function (z) { return z.all; }).length; S.ovE = []; S.enB = { x: (eL.x - eL.w / 2) / EW, y: (eL.y - eL.w / 2) / EH, w: eL.w / EW, h: eL.w / EH, t: now }; ovEnd(now, ea * 3 >= eg.length * 2); }
       return;
     }
     if (S.ovE.length >= 2) { var nAll = S.ovE.filter(function (x) { return x.all; }).length; S.ovE = []; ovEnd(now, nAll * 2 > 2 || nAll === 2); }
