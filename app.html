@@ -438,13 +438,11 @@
   <div class="row" style="display:flex;gap:8px;align-items:center"><span id="tcInfo" style="flex:1;font-size:12px;color:var(--muted)">Bấm 📊 để xem đã lưu bao nhiêu.</span><button class="btn ghost" id="tcInfoBtn" style="padding:6px 10px">📊</button><button class="btn ghost" id="tcClear" style="padding:6px 10px">🗑 Xóa</button></div>
   <div class="row"><button class="btn ghost" id="tileReload" style="width:100%">🔄 Tải lại dữ liệu đường quanh đây (sau khi sửa OSM)</button></div>
   <div class="sec">🔔 Cảnh báo</div>
-  <div class="row">Cảnh báo biển báo (cấm vượt, cấm đỗ, cấm quay đầu…) <input id="signsOn" type="checkbox"></div>
+  <div class="row">Cảnh báo biển báo (camera đọc được hoặc đã lưu trên bản đồ) <input id="signsOn" type="checkbox"></div>
   <div class="row">Nhắc nghỉ khi lái liên tục 2 giờ <input id="restOn" type="checkbox"></div>
-  <div class="row">Nhắc bật đèn (18 giờ – 6 giờ sáng và khi trời mưa) <input id="lightsOn" type="checkbox"></div>
+  <div class="row">Nhắc bật đèn (18 giờ – 6 giờ sáng) <input id="lightsOn" type="checkbox"></div>
   <div class="row">Cảnh báo đi ngược chiều đường một chiều <input id="wrongOn" type="checkbox"></div>
-  <div class="row">Nhắc sắp tới đèn giao thông (khi chạy trên 40 km/h) <input id="sigOn" type="checkbox"></div>
   <div class="row">Khóa ô nhập chữ khi xe đang chạy <input id="lockOn" type="checkbox"></div>
-  <div class="row">Báo chỗ cấm dừng, đỗ khi xe dừng lại <input id="stopOn" type="checkbox"></div>
   <div class="row">Đọc tên đường khi đổi đường <input id="sayRoad" type="checkbox"></div><div class="row">Đọc tên đường khi dẫn đường <input id="navName" type="checkbox"></div>
   <div class="row" style="flex-wrap:wrap;gap:8px">Lời chào khi mở app (để trống = không đọc)
     <input id="greet" type="text" maxlength="200" style="flex:1 1 100%;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--surface-2);color:inherit;font-size:15px">
@@ -1401,17 +1399,10 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
     railway:{name:'Giao cắt đường sắt', say:'Chú ý, phía trước giao cắt đường sắt, cấm vượt và quay đầu'},
     toll:{name:'Trạm thu phí', say:'Sắp tới trạm thu phí'},
     school:{name:'Trường học', say:'Khu vực trường học, chú ý giảm tốc độ'},
-    no_car:{name:'Cấm ô tô', say:'Chú ý, đường phía trước cấm ô tô'},
     maxweight:{name:'Giới hạn tải trọng', say:'Chú ý, phía trước giới hạn tải trọng'},
     maxheight:{name:'Giới hạn chiều cao', say:'Chú ý, phía trước giới hạn chiều cao'},
     narrow:{name:'Đường hẹp', say:'Chú ý, đường phía trước rất hẹp'}
   };
-  
-  function schoolTime(){
-    const d = new Date(), m = d.getHours()*60 + d.getMinutes();
-    if (d.getDay() === 0) return false;
-    return [[375,465],[630,720],[750,825],[975,1065]].some(r=>m>=r[0] && m<=r[1]);
-  }
   function signSvg(k, t){
     const ring = inner => `<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17.5" fill="#fff" stroke="#e0262f" stroke-width="4.5"/>${inner}</svg>`;
     const tri = inner => `<svg viewBox="0 0 40 40"><path d="M20 3L38 36H2z" fill="#ffd200" stroke="#e0262f" stroke-width="3" stroke-linejoin="round"/>${inner}</svg>`;
@@ -1432,7 +1423,6 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
       case 'railway': return tri('<path d="M13 16l14 14M27 16L13 30" stroke="#111" stroke-width="3.2"/>');
       case 'toll': return '<svg viewBox="0 0 40 40"><rect x="2" y="2" width="36" height="36" rx="5" fill="#1d5fbf" stroke="#fff" stroke-width="2"/><text x="20" y="18" font-size="9.5" font-weight="800" fill="#fff" text-anchor="middle" font-family="Arial,sans-serif">THU</text><text x="20" y="30" font-size="9.5" font-weight="800" fill="#fff" text-anchor="middle" font-family="Arial,sans-serif">PHÍ</text></svg>';
       case 'school': return tri('<circle cx="16" cy="18" r="2.6" fill="#111"/><circle cx="24.5" cy="20" r="2.3" fill="#111"/><path d="M16 21v6l-2.5 5M16 27l2.5 5M24.5 23v5l-2 4M24.5 28l2 4M16 23l8.5 1" fill="none" stroke="#111" stroke-width="2.2" stroke-linecap="round"/>');
-      case 'no_car': return ring('<path d="M11 25l2.5-6.5h13L29 25v4H11z" fill="#111"/><circle cx="14.8" cy="29.3" r="2.1" fill="#111"/><circle cx="25.2" cy="29.3" r="2.1" fill="#111"/><rect x="15" y="19.8" width="10" height="3.6" rx="1" fill="#fff"/>' + slash);
       case 'maxweight': case 'maxheight': case 'narrow': {
         const s = String(t || '');
         const arr = k === 'maxheight' ? '<path d="M20 6.5l-3 3.5h6zM20 33.5l-3-3.5h6z" fill="#111"/>' : k === 'narrow' ? '<path d="M6.5 20l3.5-3v6zM33.5 20l-3.5-3v6z" fill="#111"/>' : '';
@@ -1441,103 +1431,24 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
       default: return ring('');
     }
   }
-  function parkingRule(tg){
-    let r = null;
-    for (const k in tg){
-      if (!/^parking/.test(k) || /:(fee|maxstay|capacity|surface|orientation)/.test(k)) continue;
-      const v = String(tg[k]);
-      if (/no_stopping/.test(v)) return 'no_stopping';
-      if (/no_parking|^no$/.test(v)) r = 'no_parking';
-    }
-    return r;
-  }
   const signSpoken = {}; let lastWaySig = '';
-  
-  function wayLen(w){ if (w._len == null){ let s = 0; for (let i=0; i+3<w.g.length; i+=2) s += dist({lat:w.g[i], lon:w.g[i+1]}, {lat:w.g[i+2], lon:w.g[i+3]}); w._len = s; } return w._len; }
-  function numTag(v){ const m = String(v == null ? '' : v).replace(',', '.').match(/\d+(\.\d+)?/); return m ? parseFloat(m[0]) : NaN; }
-  const sayNum = x => String(x).replace('.', ' phẩy ');
-  function wayRestrict(tg){
-    if (!tg) return null;
-    const acc = tg.motorcar || tg.motor_vehicle || tg.access;
-    if (acc === 'no') return {k:'no_car', label:(tg.name ? tg.name + ': ' : '') + 'cấm ô tô'};
-    let w = numTag(tg.maxweight); if (w > 100) w = Math.round(w/100)/10;
-    if (w > 0 && w < 2) return {k:'maxweight', txt:w + 't', label:'Tải trọng tối đa ' + w + ' tấn', say:'Chú ý, phía trước giới hạn tải trọng ' + sayNum(w) + ' tấn'};
-    const h = numTag(tg.maxheight);
-    if (h > 0 && h < 2) return {k:'maxheight', txt:h + 'm', label:'Cao tối đa ' + h + ' m', say:'Chú ý, phía trước giới hạn chiều cao ' + sayNum(h) + ' mét'};
-    const mw = numTag(tg.maxwidth), wd = numTag(tg.width);
-    const x = (mw > 0 && mw < 2) ? mw : (wd > 0 && wd < 2.2) ? wd : 0;
-    if (x) return {k:'narrow', txt:x + 'm', label:'Đường hẹp ' + x + ' m', say:'Chú ý, đường phía trước chỉ rộng ' + sayNum(x) + ' mét'};
-    return null;
-  }
-  function restrictAhead(p){
-    const out = []; if (p.spd < 2) return out;
-    const far = Math.max(150, p.spd*10), ti = Math.floor(p.lat/TS), tj = Math.floor(p.lon/TS), seen = {};
-    for (let a=-1; a<=1; a++) for (let b=-1; b<=1; b++){
-      const t = roadTiles[(ti+a)+'_'+(tj+b)]; if (!t) continue;
-      for (const w of t.ways){
-        if (w === curWayObj) continue;
-        if (w._rs === undefined) w._rs = wayRestrict(w.tg);
-        const r = w._rs, g = w.g, n = g.length; if (!r || n < 4) continue;
-        let bd = 1e9, bi = -1;
-        for (let i=0; i<n; i+=2){
-          if (Math.abs(g[i]-p.lat) > far/100000 || Math.abs(g[i+1]-p.lon) > far/100000) continue;
-          const d = dist(p, {lat:g[i], lon:g[i+1]}); if (d < bd){ bd = d; bi = i; }
-        }
-        if (bi < 0 || bd > far || bd < 10) continue;
-        if (angDiff(bearing(p, {lat:g[bi], lon:g[bi+1]}), heading) > 30) continue;
-        const j = bi + 2 < n ? bi : bi - 2;
-        const al = angDiff(bearing({lat:g[j], lon:g[j+1]}, {lat:g[j+2], lon:g[j+3]}), heading);
-        if (al > 40 && al < 140) continue;              
-        if (w.tg.oneway === 'yes' && al >= 140) continue;
-        const key = r.k + '|' + g[0] + ',' + g[1]; if (seen[key]) continue; seen[key] = 1;
-        out.push(Object.assign({lat:g[0], lon:g[1], d:bd}, r));
-      }
-    }
-    return out;
-  }
   function checkSigns(p){
     const bar = $('signbar');
     if (!cfg.signs){ bar.innerHTML = ''; return; }
     const items = [];
-    if (curWay){
-      if (curWay.overtaking==='no' || curWay['overtaking:forward']==='no' || curWay['overtaking:backward']==='no') items.push({k:'no_overtake'});
-      const pk = parkingRule(curWay); if (pk) items.push({k:pk});
-      const rs = wayRestrict(curWay); if (rs) items.unshift(Object.assign({cur:1}, rs));
-      
-    }
     if (ovtNet && !items.some(i=>i.k==='no_overtake')) items.push({k:'no_overtake', label:'Cấm vượt (biển đã ghi)'}); const sig = (roadName||'') + '|' + items.map(i=>i.k).join(',');
     if (sig !== lastWaySig){
       const prev = lastWaySig.split('|')[1] || '';
       if (items.some(i=>i.k==='no_overtake') && prev.indexOf('no_overtake') < 0 && p.spd > 3 && !(ovtNet && ovtNet.q)) say(SIGN_INFO.no_overtake.say);
-      const rc = items.find(i=>i.cur);
-      if (rc && prev.indexOf(rc.k) < 0 && p.spd > 1) say(rc.k === 'no_car' ? 'Chú ý, đường bạn đang đi cấm ô tô' : (rc.say || SIGN_INFO[rc.k].say).replace('phía trước', 'đoạn này'));
       lastWaySig = sig;
     }
-    
-    const pk = items.find(i=>i.k==='no_parking' || i.k==='no_stopping');
-    if (pk && p.spd*3.6 < 5){ const key = 'park|' + sig; if (!signSpoken[key]){ signSpoken[key] = Date.now(); say(SIGN_INFO[pk.k].say); } }
-    
-    const ti = Math.floor(p.lat/TS), tj = Math.floor(p.lon/TS), ahead = [];
-    for (let a=-1; a<=1; a++) for (let b=-1; b<=1; b++){
-      const tile = roadTiles[(ti+a)+'_'+(tj+b)]; if (!tile || !tile.pts) continue;
-      for (const s of tile.pts){
-        const far = s.k === 'toll' ? 800 : s.k === 'school' ? 250 : s.k === 'crossing' ? 150 : 300;
-        if (Math.abs(s.lat-p.lat) > far/100000 || Math.abs(s.lon-p.lon) > far/100000) continue;
-        if (s.k === 'school' && !schoolTime()) continue;
-        const d = dist(p, s); if (d > far) continue;
-        if (p.spd > 2 && d > 15){ let diff = Math.abs(bearing(p, s) - heading) % 360; diff = Math.min(diff, 360-diff); if (diff > (s.k === 'school' ? 70 : 35)) continue; }
-        ahead.push(Object.assign({d}, s));
-      }
-    }
-    restrictAhead(p).forEach(b=>ahead.push(b)); netAhead(p).forEach(b=>ahead.push(b));
+    const ahead = netAhead(p);
     ahead.sort((x,y)=>x.d-y.d);
     const shown = [], seenK = {};
     for (const s of ahead){ if (seenK[s.k]) continue; seenK[s.k] = 1; shown.push(s); if (shown.length >= 3) break; }
     ahead.forEach(s=>{
-      const id = s.k + '@' + s.lat + ',' + s.lon, warnD = s.wd ? s.wd : s.k === 'toll' ? Math.max(500, p.spd*25) : Math.max(120, p.spd*10);
-      const sid = s.k === 'signals' ? 'sig@' + Math.round(s.lat*1500) + ',' + Math.round(s.lon*1500) : id;
-      const sy = s.say || (s.k === 'signals' ? (p.spd*3.6 > 40 && cfg.sigWarn !== false ? 'Sắp tới đèn giao thông, chú ý giảm tốc' : '') : (SIGN_INFO[s.k] && SIGN_INFO[s.k].say));
-      if (s.d < warnD && p.spd > (s.k === 'school' ? 4 : 2) && !signSpoken[sid] && sy){ signSpoken[sid] = Date.now(); say(sy); }
+      const id = s.k + '@' + s.lat + ',' + s.lon;
+      if (s.d < s.wd && p.spd > 2 && !signSpoken[id]){ signSpoken[id] = Date.now(); say(s.say); }
     });
     const now = Date.now(); for (const k in signSpoken) if (now - signSpoken[k] > 600000) delete signSpoken[k];
     const all = items.concat(shown).slice(0, 4);
@@ -1603,9 +1514,7 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
     checkRest(kmh);
     checkDriveLock(kmh);
     checkLights(kmh);
-    checkStop(p, kmh, c.accuracy);
     checkWrongWay(p, c.accuracy);
-    checkRain(p, kmh);
     khTick(p);
     muaTick(p);
     checkPoints(p);
@@ -1653,80 +1562,6 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
   }
 
   
-  let stopT = 0, stopDone = false, lastFast = 0;
-  function tileDeg(t){
-    if (t._deg) return t._deg;
-    const m = {};
-    for (const w of t.ways){
-      if (w.tg.highway === 'service') continue;   
-      const g = w.g, n = g.length;
-      for (let i=0; i<n; i+=2){ const k = g[i] + ',' + g[i+1]; m[k] = (m[k]||0) + ((i === 0 || i === n-2) ? 1 : 2); }
-    }
-    return (t._deg = m);
-  }
-  function nearJunction(p, R){
-    const ti = Math.floor(p.lat/TS), tj = Math.floor(p.lon/TS); let best = 1e9;
-    for (let a=-1; a<=1; a++) for (let b=-1; b<=1; b++){
-      const t = roadTiles[(ti+a)+'_'+(tj+b)]; if (!t) continue;
-      const deg = tileDeg(t);
-      for (const w of t.ways){
-        if (w.tg.highway === 'service') continue;
-        const g = w.g;
-        for (let i=0; i<g.length; i+=2){
-          if (Math.abs(g[i]-p.lat) > R/100000 || Math.abs(g[i+1]-p.lon) > R/100000) continue;
-          if ((deg[g[i]+','+g[i+1]]||0) < 3) continue;
-          const d = dist(p, {lat:g[i], lon:g[i+1]}); if (d < best) best = d;
-        }
-      }
-    }
-    return best <= R ? best : null;
-  }
-  function ptNear(p, k, R){
-    const ti = Math.floor(p.lat/TS), tj = Math.floor(p.lon/TS);
-    for (let a=-1; a<=1; a++) for (let b=-1; b<=1; b++){
-      const t = roadTiles[(ti+a)+'_'+(tj+b)]; if (!t || !t.pts) continue;
-      for (const s of t.pts){
-        if (s.k !== k || Math.abs(s.lat-p.lat) > R/100000 || Math.abs(s.lon-p.lon) > R/100000) continue;
-        if (dist(p, s) <= R) return true;
-      }
-    }
-    return false;
-  }
-  function onCurve(p){
-    const w = curWayObj; if (!w) return false;
-    const g = w.g, n = g.length; if (n < 6) return false;
-    const P = i => ({lat:g[i], lon:g[i+1]});
-    let bi = 0, bd = 1e9; for (let i=0; i<n; i+=2){ const d = dist(p, P(i)); if (d < bd){ bd = d; bi = i; } }
-    if (bd > 30) return false;
-    let a = bi, b = bi;
-    while (a >= 2 && dist(P(a), P(bi)) < 25) a -= 2;
-    while (b <= n-4 && dist(P(b), P(bi)) < 25) b += 2;
-    if (a === bi || b === bi) return false;
-    return angDiff(bearing(P(a), P(bi)), bearing(P(bi), P(b))) > 50;
-  }
-  function stopReasons(p){
-    const why = [];
-    if (ptNear(p, 'railway', 30)) why.push(['Xe đang dừng sát đường sắt, cấm dừng đỗ', 'sát đường sắt']);
-    if (ptNear(p, 'crossing', 8)) why.push(['Xe đang đứng ở vạch qua đường, cấm dừng đỗ', 'ở vạch qua đường']);
-    if (nearJunction(p, 12) != null) why.push(['Xe đang ở sát giao lộ. Cấm dừng đỗ trong phạm vi 5 mét tính từ mép đường giao nhau', 'sát giao lộ']);
-    if (onCurve(p)) why.push(['Xe đang dừng ở khúc cua, cấm dừng đỗ nơi bị che khuất tầm nhìn', 'ở khúc cua']);
-    return why;
-  }
-  function checkStop(p, kmh, acc){
-    const now = Date.now();
-    if (kmh > 15) lastFast = now;
-    if (kmh > 4){ stopT = 0; stopDone = false; return; }
-    if (!stopT){ stopT = now; return; }
-    if (stopDone || cfg.stopWarn === false || now - stopT < 40000 || now - lastFast > 600000 || acc > 25) return;
-    stopDone = true;
-    if (ptNear(p, 'signals', 60)) return;   
-    const why = stopReasons(p);
-    if (!why.length){ if (curWay && curWay.oneway === 'yes') toast('🅿️ Đường một chiều: chỉ được dừng, đỗ bên phải', 4000); return; }
-    say(why[0][0]);
-    toast('⛔ Chỗ này cấm dừng, đỗ: ' + why.map(x=>x[1]).join(', '), 6000);
-  }
-
-  
   let wrongDist = 0, wrongLast = null; const wrongSaid = {};
   function owDir(tg){ const o = tg && tg.oneway; return (o === 'yes' || o === '1' || o === 'true') ? 1 : o === '-1' ? -1 : 0; }
   function segNear(w, p){
@@ -1771,25 +1606,6 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
       say('Chú ý! Đường một chiều, xe đang đi ngược chiều');
       toast('⛔ Đường một chiều – xe đang đi NGƯỢC CHIỀU!', 6000);
     }
-  }
-
-  
-  let rainChk = 0, rainSaid = 0;
-  async function checkRain(p, kmh){
-    const now = Date.now();
-    if (cfg.lights === false || kmh < 10 || now - rainChk < 600000) return;
-    rainChk = now;
-    try{
-      const u = 'https:\/\/api.open-meteo.com/v1/forecast?latitude=' + p.lat.toFixed(3) + '&longitude=' + p.lon.toFixed(3) + '&current=precipitation,weather_code&timezone=auto';
-      const j = await (await fetch(u)).json(), c = (j && j.current) || {};
-      const wc = +c.weather_code;
-      const wet = (+c.precipitation > 0.1) || (wc >= 51 && wc <= 67) || (wc >= 80 && wc <= 82) || wc >= 95;
-      if (wet && now - rainSaid > 90*60000){
-        rainSaid = now;
-        say('Trời đang mưa, nhớ bật đèn chiếu sáng và giảm tốc độ');
-        toast('🌧️ Trời mưa: luật bắt buộc bật đèn chiếu sáng', 4500);
-      }
-    }catch(e){}
   }
 
   
@@ -2961,12 +2777,8 @@ window.onerror = function(m, s, l, c){ try{ var d = document.createElement('div'
   $('lightsOn').onchange = e=>{ cfg.lights = e.target.checked; saveCfg(); };
   $('lockOn').checked = cfg.lockDrive !== false;
   $('lockOn').onchange = e=>{ cfg.lockDrive = e.target.checked; saveCfg(); setDriving(driving); };
-  $('stopOn').checked = cfg.stopWarn !== false;
-  $('stopOn').onchange = e=>{ cfg.stopWarn = e.target.checked; saveCfg(); };
   $('wrongOn').checked = cfg.wrongWay !== false;
   $('wrongOn').onchange = e=>{ cfg.wrongWay = e.target.checked; saveCfg(); };
-  $('sigOn').checked = cfg.sigWarn !== false;
-  $('sigOn').onchange = e=>{ cfg.sigWarn = e.target.checked; saveCfg(); };
   $('plate').value = cfg.plate || '';
   $('plate').onchange = e=>{ cfg.plate = e.target.value.trim().toUpperCase(); e.target.value = cfg.plate; saveCfg(); };
   $('finesBtn').onclick = ()=>{
