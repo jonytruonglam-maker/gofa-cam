@@ -2232,7 +2232,8 @@ body.dim #flash{z-index:32}
     var d = sx.getImageData(0, 0, SW, yM).data, mask = new Uint8Array(n), i;
     var ml = 0, sat = 0; for (i = 0; i < n; i += 16) { var pq = i * 4; ml += lum(d, pq); sat += Math.max(d[pq], d[pq + 1], d[pq + 2]) - Math.min(d[pq], d[pq + 1], d[pq + 2]); } ml = ml * 16 / n; sat = sat * 16 / n;
     var night = ml < 70, rT = night ? 55 : 80, gT = night ? 28 : 45, bT = night ? 22 : 35; S.sNight = night;
-    var sun = !night && (ml > 135 || sat < 40); S.sSun = sun; for (i = 0; i < n; i++) { var r = d[i * 4], g = d[i * 4 + 1], b = d[i * 4 + 2]; if (r > rT && r - g > gT && r - b > bT) mask[i] = 1; else if (sun && r > 50 && r - g > Math.max(20, r * 0.24) && r - b > Math.max(16, r * 0.19)) mask[i] = 1; }
+    var sun = !night && (ml > 135 || sat < 40); S.sSun = sun; S.hzN = (S.hzN || 0) + 1; S.hzS = !night && sat < 26 && S.hzN % 2 ? 1 : 0;   // ngược nắng: cả khung bạc màu, vòng đỏ chỉ còn hơi hồng (làm cách lượt cho đỡ nóng máy)
+    for (i = 0; i < n; i++) { var r = d[i * 4], g = d[i * 4 + 1], b = d[i * 4 + 2]; if (r > rT && r - g > gT && r - b > bT) mask[i] = 1; else if (sun && r > 50 && r - g > Math.max(20, r * 0.24) && r - b > Math.max(16, r * 0.19)) mask[i] = 1; }
     var lab = new Uint8Array(n), st = new Int32Array(n), found = 0, mRd = []; S.hbN = 0;
     // xét 1 khung vòng đỏ (cả khi tách từ 2 biển gắn sát nhau trên cùng cột)
     function cand(x0, y0, x1, y1, cnt) {
@@ -2275,6 +2276,13 @@ body.dim #flash{z-index:32}
         if (v) S.sLast = { v: v, t: now, ok: readDigits.q && !readDigits.c, x1: nx + w / SW, y: ny, cx: nx + w / SW / 2, cy: ny + h / SH / 2, h: h / SH };
         if (v) { S.sDbg.ok++; S.sBox = { x: nx, y: ny, w: w / SW, h: h / SH, v: v, t: now }; S.sv.push({ v: v, t: now, x: nx + w / SW / 2, y: ny + h / SH / 2, c: readDigits.c ? 2 : w * 320 / SW < 18 ? 0.67 : 1 }); }
     }
+    for (var hzP = 0; hzP < (S.hzS ? 2 : 1); hzP++) {
+    S.hzQ = hzP;
+    if (hzP) {
+      if (found) break;
+      for (i = 0; i < n; i++) if (!mask[i]) { r = d[i * 4]; g = d[i * 4 + 1]; b = d[i * 4 + 2]; if (r > 60 && r - g > Math.max(10, r * 0.09) && r - b > Math.max(6, r * 0.054)) mask[i] = 1; }
+      lab = new Uint8Array(n); S.hbN = 0;
+    }
     for (i = 0; i < n && found < 12; i++) {
       if (!mask[i] || lab[i]) continue;
       var sp = 0, x0 = SW, x1 = 0, y0 = yM, y1 = 0, cnt = 0;
@@ -2295,6 +2303,8 @@ body.dim #flash{z-index:32}
       }
       cand(x0, y0, x1, y1, cnt);
     }
+    }
+    S.hzQ = 0;
     if ((S.fsN = (S.fsN || 0) + 1) % FSE === 0) farScan(W, SH, yM, now, night, sun, mRd);
     if (cfg.ovt !== 0 && (ovActive(now) || spdActive(now))) endScan(d, yM, now, night);
     if (cfg.kdc !== 0) kdcScan(d, yM, now, night);
@@ -2782,11 +2792,20 @@ body.dim #flash{z-index:32}
     return n / I.length >= 0.3 && I[I.length >> 1] - O[O.length >> 1] >= 12;
   }
   var hbC = null, hbX = null;
+  // bỏ lớp nắng phủ: kéo chỗ tối nhất về đen, chỗ sáng nhất về trắng
+  var hbV = 0;
+  function hbClr(D) {
+var lo = [], mx = 0, c, i;
+for (c = 0; c < 3; c++) { var a = []; for (i = c; i < 6400; i += 4) a.push(D[i]); a.sort(function (p, q) { return p - q; }); lo[c] = a[48]; mx = Math.max(mx, a[1551] - a[48]); }
+var g = Math.min(4, 205 / Math.max(20, mx)); if (g <= 1) return;
+for (i = 0; i < 6400; i++) if (i % 4 !== 3) D[i] = Math.max(0, Math.min(255, (D[i] - lo[i % 4]) * g + 22));
+  }
   function hbCrop(cx, cy, sz, k) {
     if (!hbC) { hbC = document.createElement('canvas'); hbC.width = hbC.height = 40; hbX = hbC.getContext('2d', { willReadFrequently: true }); hbX.imageSmoothingQuality = 'medium'; }
     hbX.fillStyle = '#777'; hbX.fillRect(0, 0, 40, 40);
     hbX.drawImage(frz(), (cx - sz / 2) * k, (cy - sz / 2) * k, sz * k, sz * k, 0, 0, 40, 40);
     var D = hbX.getImageData(0, 0, 40, 40).data, x = new Float32Array(4800);
+    if (hbV) hbClr(D);
     for (var i = 0; i < 1600; i++) { x[i] = D[i * 4 + 2] / 127.5 - 1; x[1600 + i] = D[i * 4 + 1] / 127.5 - 1; x[3200 + i] = D[i * 4] / 127.5 - 1; }
     return x;
   }
@@ -2807,11 +2826,20 @@ body.dim #flash{z-index:32}
   var HBT = 0.95, HBT2 = 0.9, HBV = [5, 10, 15, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120], HBR = 0.9;
   // biển tròn tâm cx, cy, cỡ M (đơn vị khung 320): trung bình 2 lần cắt. Trả { c: loại, p: độ chắc }
   function hbRound(cx, cy, M, k, S1, S2) {
-    var a = hbNet(S.hbR, hbCrop(cx, cy, M * (S1 || 1.2), k), 40);
+    var hbT = hbW && S.hbQ ? S.hbQ : S.hbR, a = hbNet(hbT, hbCrop(cx, cy, M * (S1 || 1.2), k), 40);
     if (a[0] > 0.97) return { c: 0, p: a[0], a: a };
-    var b = hbNet(S.hbR, hbCrop(cx, cy, M * (S2 || 1.5), k), 40), m = 0;
+    var b = hbNet(hbT, hbCrop(cx, cy, M * (S2 || 1.5), k), 40), m = 0;
     for (var i = 0; i < a.length; i++) { a[i] = (a[i] + b[i]) / 2; if (a[i] > a[m]) m = i; }
     return { c: m, p: a[m], a: a };
+  }
+  var hbW = 0;
+  function hbRnd2(cx, cy, M, k, S1, S2) { hbW = 1; try { return hbRound(cx, cy, M, k, S1, S2); } finally { hbW = 0; } }
+  function hbAsk(cx, cy, M, k) {
+    var r = hbRound(cx, cy, M, k), q; if (!S.hbQ || !r.c && r.p > 0.97) return r;
+    q = hbRnd2(cx, cy, M, k);
+    if (r.c && r.p >= HBR) { if (q.c && q.c !== r.c && q.p >= 0.6) r.p = Math.min(r.p, 0.69); }
+    else if (q.c && q.p >= HBR) r = q;
+    return r;
   }
   // 1 ô đỏ (khung thu nhỏ 320). Trả 1 = đã đọc xong biển này, 0 = không phải biển số/cấm vượt
   function hbCand(x0, y0, w, h, SH, now) {
@@ -2821,7 +2849,8 @@ body.dim #flash{z-index:32}
     if (M < 8 || ar < 0.55 || ar > 1.8 || w > SW * 0.5 || (S.hbN = S.hbN || 0) >= 8 || onDet(nx, ny, nw, nh)) return 0;
     S.hbN++;
     try {
-      var k = vw() / SW, r = hbRound(x0 + w / 2, y0 + h / 2, M, k), q;
+      var k = vw() / SW, r = hbAsk(x0 + w / 2, y0 + h / 2, M, k), q;
+      if (S.hzS && !(r.c && r.p >= HBR)) { hbV = 1; try { q = hbAsk(x0 + w / 2, y0 + h / 2, M, k); } finally { hbV = 0; } if (q.c && (!r.c || q.p > r.p)) { r = q; r.hz = 1; } }
       // vòng đỏ dính với biển gắn sát trên/dưới nên ô bị dài ra: thử riêng phần dưới, phần trên
       if (ar < 0.88 && h >= 12) for (var yv = 0; yv < 2 && !(r.c && r.p >= HBR); yv++) {
         q = hbRound(x0 + w / 2, yv ? y0 + w / 2 : y0 + h - w / 2, w, k); q.y = yv ? y0 : y0 + h - w;
@@ -2846,6 +2875,7 @@ body.dim #flash{z-index:32}
       }
       // biển lộ ra chỉ kịp thấy 1 hình: hai bộ cùng rất chắc thì 1 lần là đủ, như bản cũ
       else if (r.p >= 0.97 && w >= 18 && readDigits(x0, y0, w, h, k) === v && readDigits.c) c = 2;
+      if (r.hz || S.hzQ) { if (r.p < 0.95) return 0; c = r.p >= 0.98 ? 1 : 0.67; }   // ngược nắng: chỉ nhận khi rất chắc, 2-3 lần cùng số mới báo
       snap('tocdo-' + v, b); S.sDbg.ok++;
       S.sLast = { v: v, t: now, ok: c === 1 || c === 2, x1: nx + nw, y: ny, cx: nx + nw / 2, cy: ny + nh / 2, h: nh };
       S.sBox = { x: nx, y: ny, w: nw, h: nh, v: v, t: now };
@@ -2858,7 +2888,7 @@ body.dim #flash{z-index:32}
   async function hbLoad() {
     if (!cfg.hb || S.hb || S.hbL) return;
     S.hbL = 1;
-    try { var J = await (await fetch('hoc-bien.json?v=3012')).json(), L = hbParse(J.kdc), R = hbParse(J.tron), z = hbNet(L, new Float32Array(4800), 40), z2 = hbNet(R, new Float32Array(4800), 40); if (!(z[0] >= 0 && z[0] <= 1 && z2.length === 18 && z2[0] >= 0)) throw 0; S.hbR = R; S.hb = L; S.hbF = 0; }
+    try { var J = await (await fetch('hoc-bien.json?v=0201')).json(), L = hbParse(J.kdc), R = hbParse(J.tron), z = hbNet(L, new Float32Array(4800), 40), z2 = hbNet(R, new Float32Array(4800), 40); if (!(z[0] >= 0 && z[0] <= 1 && z2.length === 18 && z2[0] >= 0)) throw 0; S.hbQ = J.tron2 ? hbParse(J.tron2) : null; S.hbR = R; S.hb = L; S.hbF = 0; }
     catch (e) { S.hbF = (S.hbF || 0) + 1; if (S.hbF === 1) toast('Mạng yếu, tạm đọc biển bằng bộ cũ', 3500); setTimeout(function () { if (S.on) hbLoad(); }, Math.min(120000, 10000 * S.hbF)); }
     S.hbL = 0;
   }
@@ -3064,6 +3094,7 @@ body.dim #flash{z-index:32}
         if (hbE++ >= 5) break;
         var hs = vw() / EW, hr = hbRound(x0 + w / 2, y0 + h / 2, Math.max(w, h), hs, 1.5, 1.85), pe = hr.a[16] + hr.a[17];
         if (pe < 0.95 || enClr(d, SW, yM, x0 + w / 2, y0 + h / 2, Math.max(w, h)) > ENC) continue;
+        if (S.hbQ) { var h2 = hbRnd2(x0 + w / 2, y0 + h / 2, Math.max(w, h), hs, 1.5, 1.85); if (h2.a[16] + h2.a[17] < 0.9) continue; }   // bộ 2 cũng phải thấy là biển hết cấm
         S.ovE.push({ t: now, all: hr.a[17] >= 0.9, x: x0 + w / 2, y: y0 + h / 2, w: Math.max(w, h) }); break;
       }
       // dải chéo: một đường chéo tối, hai góc còn lại sáng (nền trắng)
