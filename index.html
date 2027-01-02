@@ -2066,6 +2066,9 @@ body.dim #flash{z-index:32}
     }
     return b;
   }
+  // biển (trừ khu dân cư, có hẹn giờ riêng) hiện SG_MS kể từ lần đọc cuối rồi tự tắt. Chỉ ẩn hình: giới hạn tốc độ, cấm vượt, cảnh báo vẫn chạy như cũ. Biển mới thêm sau này cũng gọi sgHen
+  var SG_MS = 20000;
+  function sgHen(id) { var T = S.sgT || (S.sgT = {}); clearTimeout(T[id]); T[id] = setTimeout(function () { var e = $(id); if (e) e.style.display = 'none'; sgPos(); }, SG_MS); }
   function sgPos() {
     var b = $('sgBar'), c = $('camBox'); if (!b) return;
     var on = 0; for (var i = 0; i < b.children.length; i++) if (b.children[i].style.display !== 'none') on = 1;
@@ -2689,7 +2692,7 @@ body.dim #flash{z-index:32}
       sgBar().appendChild(el);
     }
     el.style.display = ''; sgPos(); if (isNew) boSeen('cam_vuot', 'ovs'); boX('ovs');
-    clearTimeout(S.ovTm); S.ovTm = setTimeout(function () { var e = $('ovs'); if (e) e.style.display = 'none'; }, OV_MS);
+    sgHen('ovs');
     if (isNew) { postAll($('gofa').contentWindow, signMsg({ gofaOvt: 1 }, S.ovB, 0.7, now), 3); if (cfg.voice) speak('Biển cấm vượt'); toast('⛔ Biển cấm vượt', 2500); }
   }
   // ---------- Biển hết cấm vượt (DP.133): nền trắng, vạch chéo đen; chỉ dò khi đang cấm vượt ----------
@@ -2802,7 +2805,7 @@ body.dim #flash{z-index:32}
     var SB = S.sBox; postAll($('gofa').contentWindow, signMsg({ gofaSign: v }, SB && SB.v === v ? { w: SB.w, cx: SB.x + SB.w / 2, t: SB.t } : null, 0.7, now), 3);
     var el = $('sgn');
     if (!el) { el = document.createElement('div'); el.id = 'sgn'; el.style.cssText = 'order:1;width:60px;height:60px;border-radius:50%;border:7px solid #e63946;background:#fff;color:#000;font:800 25px system-ui,Arial;letter-spacing:-1px;display:flex;align-items:center;justify-content:center;box-sizing:border-box;box-shadow:0 2px 6px rgba(0,0,0,.5)'; sgBar().appendChild(el); }
-    el.textContent = v; el.style.display = 'flex'; sgPos(); if (isNew || !(S.boS && S.boS.sgn)) boSeen('toc_do_' + v, 'sgn'); boX('sgn');
+    el.textContent = v; el.style.display = 'flex'; sgPos(); if (isNew || !(S.boS && S.boS.sgn)) boSeen('toc_do_' + v, 'sgn'); boX('sgn'); sgHen('sgn');
     if (isNew) { if (cfg.voice) speak('Biển tốc độ ' + v); toast('Biển tốc độ ' + v + ' km/h', 2500); }
   }
 
@@ -2840,7 +2843,7 @@ body.dim #flash{z-index:32}
     else if (id === 'kzs') { S.kzU = null; S.kzT = 0; S.kzA = null; S.kzV = []; S.kzHint = null; }
     else if (id === 'ovs') { S.ovT = 0; S.ovV = []; clearTimeout(S.ovTm); }
     else if (id === 'tns') { S.tnK = null; S.tnT = 0; S.tnV = []; }
-    else if (id === 'ens' && S.enP) { back = S.enP; S.enP = null; if (back.v) { S.signV = back.v; S.signT = back.t; var g = $('sgn'); if (g) g.style.display = 'flex'; } if (back.o) { S.ovT = back.o; var o = $('ovs'); if (o) o.style.display = ''; } sgPos(); }
+    else if (id === 'ens' && S.enP) { back = S.enP; S.enP = null; if (back.v) { S.signV = back.v; S.signT = back.t; var g = $('sgn'); if (g) { g.style.display = 'flex'; sgHen('sgn'); } } if (back.o) { S.ovT = back.o; var o = $('ovs'); if (o) { o.style.display = ''; sgHen('ovs'); } } sgPos(); }
     if (it) { BO.push(it); boSave(); }
     boP = { it: it, loai: q.loai, id: id }; boPost(1, boP);
     var el = $('boT');
