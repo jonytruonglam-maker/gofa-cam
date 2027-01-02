@@ -877,7 +877,8 @@ body.dim #flash{z-index:32}
     for (i = 0; i < out.length; i++) {
       var c = out[i], tr = c.tk;
       c.ci = 0;
-      if (!tr || c.gh || c.opp || c.cls === 'person' && c.d > 25) continue;
+      if (!tr || c.gh || c.opp && !tr.ho || c.cls === 'person' && c.d > 25) continue;
+      if (tr.ho) { if (!best || c.z < best.z) best = c; continue; }
       var sg = c.lat < 0 ? -1 : 1, sp = slopeSE(tr.ls); c.tow = sp && now - tr.ls[0].t > 400 ? sp.s * sg - sp.se : 0;
       if (c.gap > 0.3 && c.gap < 1.5 && sp && now - tr.ls[0].t > 400 && c.z < Math.max(12, (v || 0) * 1.8)) {
         var tow = sp.s * sg - sp.se;   // m/s, dương = đang áp vào
@@ -965,6 +966,29 @@ body.dim #flash{z-index:32}
     // đang lao tới gần thì cỡ lớn lên rất nhanh: nới theo quãng đường có thể đi được từ lần thấy trước
     return f < m && f > Math.max(0.2, 1 - ((v == null ? 14 : v) + 5) * (S.nowD - h.t) * 0.001 / h.d) / m;
   }
+  // Hướng chạy của một xe (2/1/2027). Trước đây xe chưa đo kịp vẫn được bám nên xe ngược chiều hiện khung và số mét cả giây đầu, có khi báo "Coi chừng xe phía trước!".
+  // tr.ok = 1: chắc không phải xe ngược chiều. Xe ngược chiều chạy bên trái nên xe lệch trái phải thấy rõ là chạy cùng mình mới tính.
+  // tr.ho = 1: xe ngược chiều mà lấn đúng đường mình, sắp gặp → vẫn báo.
+  function dirKnow(tr, o, r, v, now) {
+    var left = o.lat < -0.9 && o.gap > -0.45, sp = tr.hs.length ? now - tr.hs[0].t : 0, ok = 0, i;
+    tr.ho = 0;
+    if (r && sp >= 400) {
+      // vật đứng yên lại gần đúng bằng tốc độ mình; nhanh hơn hẳn là đang chạy về phía mình
+      if (!tr.opp && r.s - r.se > (v != null ? v + 3 : 12) && (o.lat < -0.5 || r.s - 2 * r.se > (v != null ? v + 3 : 12))) { if ((tr.oq = (tr.oq || 0) + 1) >= (o.lat < -0.5 ? 1 : 2)) tr.opp = now; } else tr.oq = 0;
+      ok = left ? r.s + r.se < (v != null ? Math.max(1.5, v * 0.6) : 4) || v != null && v > 4 && o.gap < -0.2 && Math.abs(r.s - v) < 1.5 && r.se < 1.2 : r.s + r.se * (Math.abs(o.lat) < 0.7 && o.d < 30 ? 0.4 : 1) < (v != null ? v + 2.5 : 12);
+    }
+    // khung đứt đoạn rồi bắt lại đúng chiếc đang bám: khỏi đo lại từ đầu
+    var ld = S.lead, lk = ld && ld.tk;
+    if (!ok && !tr.ok && !tr.opp && lk && lk !== tr && lk.ok && now - S.leadT < 1000 && Math.abs(o.z / ld.z - 1) < 0.25 && Math.abs(o.lat - ld.lat) < 0.7) ok = 1;
+    if (ok && !tr.opp) tr.ok = now;
+    else if (tr.opp || tr.ok && now - tr.ok > 1500 && left) tr.ok = 0;
+    if (!tr.ok && !tr.opp && !left && o.z < 9 && o.gap < 0 && o.lat > -0.9) tr.ok = now - 1400;   // sát trước đầu xe: không chờ
+    if (tr.opp && r && o.d < 30 && r.s > 3 && o.d / r.s < 2.4 && o.gap < -0.5 && tr.ls.length >= 3) {
+      var q = slopeSE(tr.ls), c = 1;
+      for (i = tr.ls.length - 3; i < tr.ls.length; i++) if (Math.abs(tr.ls[i].d) > 0.9) c = 0;
+      if (c && Math.abs(o.lat - (q ? q.s * o.d / r.s : 0)) < 0.9) tr.ho = 1;
+    }
+  }
   function dirFix(out, now) {
     S.nowD = now;
     var T = S.vtrk || [], nt = [], v = speed(), on = cfg.opp !== 0, i, j;
@@ -988,6 +1012,7 @@ body.dim #flash{z-index:32}
       else if (tr.opp && r && now - tr.hs[0].t > 900 && r.s + 1.5 * r.se < lim) tr.opp = 0;
       o.tk = tr; o.opp = on && tr.opp && now - tr.opp < 5000 ? 1 : 0;
       o.young = on && now - tr.t0 < 450 && o.d > 12;
+      if (on && geoOn()) { dirKnow(tr, o, r, v, now); if (!o.opp && tr.opp) o.opp = 1; o.young = !tr.ok; }
       nt.push(tr);
     }
     for (j = 0; j < T.length; j++) if (now - T[j].t < 1500) nt.push(T[j]);
@@ -1038,7 +1063,7 @@ body.dim #flash{z-index:32}
     }
     dirFix(out, now);
     S.dets = out; S.tls = tl;
-    if (S.lead && S.lead.tk && S.lead.tk.opp && cfg.opp !== 0) { S.lead = null; S.hist = []; S.closing = 0; }
+    if (S.lead && S.lead.tk && S.lead.tk.opp && !S.lead.tk.ho && cfg.opp !== 0) { S.lead = null; S.hist = []; S.closing = 0; }
     var lead = S.blurOn ? null : pickLead(out, now), prev = S.lead;
     if (lead) {
       if (lead.cut && prev && prev.tk === lead.tk) lead.d = Math.min(lead.d, prev.d);
@@ -1088,18 +1113,20 @@ body.dim #flash{z-index:32}
     if (L) {
       var d = L.dS || L.d, cl = S.closing;
       // xe phía trước cùng chiều không thể lại gần nhanh hơn tốc độ của mình (+2 m/s): số đo khoảng cách nhảy thì bỏ
-      if (v != null) cl = Math.min(cl, v + 2);
+      var ho = L.tk && L.tk.ho && now - S.leadT < 600, far = geoOn() && !ho && (v != null && cl - (S.closeSE || 0) > v + 3 || !L.inC && !L.ci);
+      if (v != null && !ho) cl = Math.min(cl, v + 2);
       if (S.hist.length < 4 || S.hist.length < 5 && !geoOn()) cl = Math.min(cl, 1);
       var hw = v != null && v > 1 ? d / v : 99;
       var ttc = cl > 0.5 ? d / cl : 99;
       lvl = 1;
       var lawD = lawDist(v);
       if (lawD ? d < lawD * 1.15 : hw < cfg.hw * 1.6) lvl = 2;
-      var danger = cfg.fcw && cl > 1.5 && cl - (S.closeSE || 0) > 1 && ttc < 2.3 && d < Math.min(45, 8 + (v || 0) * 2.2) && (v == null ? cl > 3 : v > 4);
+      var danger = cfg.fcw && !far && !ho && cl > 1.5 && cl - (S.closeSE || 0) > 1 && ttc < 2.3 && d < Math.min(45, 8 + (v || 0) * 2.2) && (v == null ? cl > 3 : v > 4);
       var tk = L.tk, cutin = !danger && cfg.fcw && geoOn() && tk && !tk.said && L.tow > 0.5 && Math.abs(L.lat) > 0.4 && v != null && v > 5.5 && cl > -0.7 && S.hist.length > 3 && d < v * 1.1;
       if (cutin) lvl = 2;
-      if (danger) lvl = 3;
-      if (cutin) { tk.said = 1; alarm('cut', 'Coi chừng xe tạt vào', 10000, 'warn'); }
+      if (danger || ho) lvl = 3;
+      if (ho && cfg.fcw) alarm('opp', 'Coi chừng xe ngược chiều!', 6000, 'danger');
+      else if (cutin) { tk.said = 1; alarm('cut', 'Coi chừng xe tạt vào', 10000, 'warn'); }
       else if (danger) alarm('fcw', 'Coi chừng xe phía trước!', 3500, 'danger');
       else if (cfg.fcw && v != null && v >= 8.3 && (lawD ? d < lawD : hw < cfg.hw)) {
         if (!S.nearT) S.nearT = now;
