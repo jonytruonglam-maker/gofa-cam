@@ -127,7 +127,7 @@ body.dim #flash{z-index:32}
   <h4>Xe phía trước</h4>
   <div class="row"><div>Cảnh báo khoảng cách / sắp đụng<small>Kêu gấp khi xe trước tới gần nhanh</small></div><input type="checkbox" class="sw" data-k="fcw"></div>
   <div class="row"><div>Dưới 60 km/h: nhắc khi cách xe trước dưới<small>Từ 60 km/h app dùng mốc Thông tư 38/2024: 35 m (60 km/h), 55 m (đến 80), 70 m (đến 100), 100 m (đến 120)</small></div><select data-k="hw"><option value="0.7">0,7 giây</option><option value="1">1 giây</option><option value="1.5">1,5 giây</option><option value="2">2 giây</option></select></div>
-  <div class="row"><div>Chỉ tính xe cùng chiều<small>Xe chạy ngược chiều (tiến lại nhanh hơn tốc độ xe mình) không tính là xe phía trước: không đo khoảng cách, không cảnh báo. Lưu ý: xe ngược chiều lấn sang làn mình cũng không báo</small></div><input type="checkbox" class="sw" data-k="opp"></div>
+  <div class="row"><div>Chỉ tính xe cùng chiều<small>Xe chạy ngược chiều (tiến lại nhanh hơn tốc độ xe mình) không tính là xe phía trước: không đo khoảng cách, không cảnh báo. Xe ngược chiều lấn đúng đường mình, sắp gặp thì vẫn báo</small></div><input type="checkbox" class="sw" data-k="opp"></div>
   <div class="row"><div>Báo "Xe phía trước đã chạy"<small>Khi anh đang dừng đèn đỏ / kẹt xe</small></div><input type="checkbox" class="sw" data-k="go"></div>
   <h4>Làn đường</h4>
   <div class="row"><div>Cảnh báo lệch làn<small>Cần đường có vạch kẻ rõ</small></div><input type="checkbox" class="sw" data-k="ldw"></div>
@@ -140,6 +140,7 @@ body.dim #flash{z-index:32}
   <div class="row"><div>🌡 Máy nóng thì tự tắt camera, mát lại tự bật<small id="heatTxt">Đoán độ nóng qua tốc độ xử lý của máy (trình duyệt không đọc được nhiệt độ)</small></div><input type="checkbox" class="sw" data-k="heat"></div>
   <div class="row"><div>Tự tiết kiệm pin / đỡ nóng máy<small>Giảm tải khi pin dưới 25%, máy chậm, đứng yên; tắt camera khi đứng yên 10 phút</small></div><input type="checkbox" class="sw" data-k="eco"></div>
   <div class="row"><div>📐 Khung rộng khi chỉ đọc biển<small>Ở chế độ Chỉ đọc biển, camera xin khung 4:3 (960×1280) thay vì 720×1280: thấy thêm hai bên đường, biển đặt xa lề ở trong hình lâu hơn. Khi có nhận xe, camera luôn dùng khung thường. Máy không cho, chạy chậm hoặc hơi nóng thì dùng khung thường. Nếu hình bị phóng to thay vì rộng ra thì tắt mục này</small></div><input type="checkbox" class="sw" data-k="wide"></div>
+  <div class="row"><div>🧪 Đèn xe trước, người và xe lao ra (thử)<small>Báo khi xe phía trước thắng, xi nhan trái hoặc phải; khi có người hoặc xe từ trong lề chạy ra đường mình. Tự lưu ảnh mỗi lần báo, gửi ở dòng Ảnh xe, người. Trẻ em tính chung là người. Nên bật kèm Bộ nhận xe mới. Tắt mục này là camera chạy y như trước</small></div><input type="checkbox" class="sw" data-k="den"></div>
   <div class="row"><div>🧪 Bộ nhận xe mới (thử)<small id="nxTxt">Chỉ nhìn phần mặt đường nên thấy được nhiều xe hơn. Phần đọc biển vẫn dùng bộ cũ. Tắt mục này là camera chạy y như trước</small></div><input type="checkbox" class="sw" data-k="nx"></div>
   <div class="row"><div>Biển anh đã báo sai: <b id="boN">0</b><small>Chạm biểu tượng biển trên khung camera là bỏ biển đó. Lần sau qua đúng chỗ, đúng chiều, camera không hiện nữa</small></div><button id="boR" style="min-height:40px;padding:0 12px;border:0;border-radius:10px;background:#33454c;color:#fff;font-weight:700">Xoá danh sách</button></div>
   <div class="row"><div>🧊 Chế độ mát máy<small>Camera giữ 1280×720 nhưng 15 hình/giây (thay vì 30). Nhận diện xe theo tốc độ: từ 60 km/h như cũ, chạy chậm thưa hơn, đứng yên thưa hẳn. Vẽ khung nhẹ hơn. Biển báo quét như cũ</small></div><input type="checkbox" class="sw" data-k="cool"></div>
@@ -165,6 +166,7 @@ body.dim #flash{z-index:32}
   <div class="row"><div>Nhận biển cấm rẽ, cấm quay đầu<small>Thấy biển cấm rẽ trái (P.123a), cấm rẽ phải (P.123b), cấm quay đầu (P.124a): đọc tên biển và báo app ghi lên bản đồ, lần sau app báo trước khi tới</small></div><input type="checkbox" class="sw" data-k="turn"></div>
   <div class="row"><div>Tự lưu ảnh biển báo<small>Khi camera thấy hoặc nghi có biển (kể cả lúc chưa chắc), lưu 1 ảnh có khung vàng, giờ, tốc độ, tọa độ. Gửi cho Claude để chỉnh độ nhạy. Tối đa 400 ảnh, ảnh cũ tự xóa</small></div><input type="checkbox" class="sw" data-k="snap"></div>
   <div class="row"><div>Ảnh biển đã lưu: <b id="snapN">0</b><small>Gửi: đưa ảnh mới lên Google Drive (thư mục GOFA – Video lỗi), 12 ảnh ghép 1 tấm</small></div><button id="snapSend" style="height:40px;padding:0 14px;border-radius:12px;border:0;background:#2ec4b6;color:#04201d;font-weight:600;font-size:14px;margin-left:6px;flex:none">Gửi</button><button id="snapDel" style="height:40px;padding:0 14px;border-radius:12px;border:0;background:#3a4a50;color:#fff;font-weight:600;font-size:14px;margin-left:6px;flex:none">Xóa</button></div>
+  <div class="row"><div>Ảnh xe, người đã lưu: <b id="xeN">0</b><small>Ảnh lúc xe trước thắng, xi nhan, người hoặc xe lao ra, sắp đụng, xe ngược chiều. Chỉ lưu khi bật mục thử Đèn xe trước. Gửi lên cùng chỗ với ảnh biển, thư mục riêng</small></div><button id="xeSend" style="height:40px;padding:0 14px;border-radius:12px;border:0;background:#2ec4b6;color:#04201d;font-weight:600;font-size:14px;margin-left:6px;flex:none">Gửi</button><button id="xeDel" style="height:40px;padding:0 14px;border-radius:12px;border:0;background:#3a4a50;color:#fff;font-weight:600;font-size:14px;margin-left:6px;flex:none">Xóa</button></div>
   <div class="row"><div>Nhận biển cấm vượt<small>Thấy biển: hiện biển + đọc "Cấm vượt"; gặp biển hết cấm vượt thì tắt (nếu không thấy, tự tắt sau 5 phút). Lấn trái khi đang cấm vượt: kêu gấp</small></div><input type="checkbox" class="sw" data-k="ovt"></div>
   <h4>Âm thanh &amp; hiển thị</h4>
   <div class="row"><div>Chỉ hiện phần mặt đường<small>Cắt bớt taplo cho khung gọn (mở bảng này sẽ hiện đủ hình để chỉnh)</small></div><input type="checkbox" class="sw" data-k="crop"></div>
@@ -328,7 +330,7 @@ body.dim #flash{z-index:32}
   function $(id) { return document.getElementById(id); }
 
   // ---------- Cài đặt ----------
-  var DEF = { heat: 1, up: 1, upWifi: 1, fcw: 1, hw: 1, go: 1, ldw: 1, ldwMin: 50, voice: 1, beep: 1, draw: 1, fNorm: 0.69, cx: 0.5, hor2: 0, hood: 0, big: 0, sign: 1, kdc: 1, ovt: 1, turn: 1, snap: 1, blur: 1, opp: 1, tl: 1, ped: 1, acal: 1, eco: 1, crop: 1, size: 0, cool: 1, dim: 0, dash: 0, dashAll: 0, dashG: 1, dashCap: 1024, dashUp: 1, ageo: 1, carW: 1.7, carOff: 0.13, only: 0, vo: 0, wide: 1, nx: 0, hb: 1 };
+  var DEF = { heat: 1, up: 1, upWifi: 1, fcw: 1, hw: 1, go: 1, ldw: 1, ldwMin: 50, voice: 1, beep: 1, draw: 1, fNorm: 0.69, cx: 0.5, hor2: 0, hood: 0, big: 0, sign: 1, kdc: 1, ovt: 1, turn: 1, snap: 1, blur: 1, opp: 1, tl: 1, ped: 1, acal: 1, eco: 1, crop: 1, size: 0, cool: 1, dim: 0, den: 0, dash: 0, dashAll: 0, dashG: 1, dashCap: 1024, dashUp: 1, ageo: 1, carW: 1.7, carOff: 0.13, only: 0, vo: 0, wide: 1, nx: 0, hb: 1 };
   function HOR() { return cfg.hor2 || S.ah || (vh() > vw() ? 0.36 : 0.45); }
   function HOOD() { var h = cfg.hood || (vh() > vw() ? 0.52 : 0.88); return Math.max(h, HOR() + 0.1); }
   var cfg = Object.assign({}, DEF);
@@ -423,6 +425,7 @@ body.dim #flash{z-index:32}
     var now = Date.now();
     if (lastA[key] && now - lastA[key] < cool) return;
     lastA[key] = now;
+    if (cfg.den && XEK[key]) xeSnap(XEK[key], key === 'ped' ? S.pedBox : S.lead, null);
     S.lastAl = { t: now, txt: text };
     if (cfg.beep) beep(kind);
     if (cfg.voice) setTimeout(function () { speak(text, kind === 'danger'); }, cfg.beep ? (kind === 'danger' ? 450 : 300) : 0);
@@ -540,7 +543,7 @@ body.dim #flash{z-index:32}
     loadModel();
     S.geo = null; S.pedBox = null; S.hist = []; S.lead = null; S.lanes = { L: null, R: null }; S.lsm = null; S.lcf = null; S.ptrk = []; S.vtrk = []; S.qBad = 0; S.blurOn = false;
     if (wideWant()) setTimeout(wideCheck, 2500);
-    S.sv = []; S.ovV = []; S.ovE = []; S.kzV = []; S.tnV = []; S.kzN = 0; S.sDbg = { ring: 0, ok: 0, notSpeed: 0 }; S.cal = []; S.calStop = 0; S.stillT = 0; S.tlRed = 0; S.tlG = 0; S.tls = []; detLoop(); laneLoop(); drawLoop(); signLoop(); dimApply(); dashStart(); S.posHint = 0; posGuide();
+    S.sv = []; S.ovV = []; S.ovE = []; S.kzV = []; S.tnV = []; S.kzN = 0; S.sDbg = { ring: 0, ok: 0, notSpeed: 0 }; S.cal = []; S.calStop = 0; S.stillT = 0; S.tlRed = 0; S.tlG = 0; S.tls = []; detLoop(); laneLoop(); lampLoop(); drawLoop(); signLoop(); dimApply(); dashStart(); S.posHint = 0; posGuide();
     S.nxN = 0; nxLoad(); hbLoad();
     S.soT = 0; S.soP = null; soUi(); if (cfg.only || cfg.vo) setTimeout(function () { if (S.on && (cfg.only || cfg.vo)) toast(cfg.only ? 'Đang ở chế độ chỉ đọc biển báo, không cảnh báo xe' : 'Đang ở chế độ chỉ nhận xe, không đọc biển báo', 4000); }, 5500);
     if (!localStorage.getItem('gofacam_hint')) {
@@ -687,6 +690,7 @@ body.dim #flash{z-index:32}
     if (S.model && ready()) {
       try {
         var nx = nxOn(); nxHeat(nx);
+        if (cfg.den) { S.ywC = 1; try { yawStep(Date.now()); } catch (e) {} }   // đo lúc chụp hình, không đợi dò xong
         var r = cfg.nx ? await nxDet(nx) : await S.model.detect(S.el, 20, 0.4);
         if (S.on && !soOn()) onDets(r, Date.now());
       } catch (e) {}
@@ -1022,6 +1026,7 @@ body.dim #flash{z-index:32}
     var isImg = S.el.tagName === 'IMG';
     var W = isImg ? S.el.width : vw(), H = isImg ? S.el.height : vh(), LS = Math.max(W, H);
     var out = [], tl = [];
+    try { if (cfg.den && !S.ywC) yawStep(now); } catch (e) {}
     try { geoStep(now); gpxStep(); } catch (e) {}
     for (var i = 0; i < r.length; i++) {
       var d = r[i], sz = SIZE[d.class];
@@ -1107,6 +1112,294 @@ body.dim #flash{z-index:32}
     return -(n * std - st * sd) / den;
   }
 
+  // ---------- 🚦 Đèn xe trước: thắng, xi nhan (thử, mặc định tắt) ----------
+  // Cắt riêng đuôi xe đang bám theo cỡ thật (2,5 cm một điểm), 7–8 lần/giây, chỉ dùng vài nghìn điểm ảnh nên nhẹ.
+  // Xi nhan: đốm cam lệch một bên đèn hậu, chớp đều 0,4–1,3 giây một nhịp, thấy từ 2 nhịp. Thắng: màu đỏ ở đuôi tăng vọt so với 1–3 giây trước rồi giữ, không phải do nắng/bóng râm đổi.
+  var LPW = { car: [2.3, 1.9], truck: [2.9, 2.9], bus: [2.9, 2.9], motorcycle: [1.5, 1.7] }, lpc = document.createElement('canvas'), lpx2 = lpc.getContext('2d', { willReadFrequently: true });
+  function lampOk(o) { return !!LPW[o.cls] && o.d < (o.cls === 'motorcycle' ? 25 : 34) && !o.cut && !o.opp; }
+  function lampRead(tr, o, now) {
+    var Z = LPW[o.cls], sm = tr.lp || (tr.lp = { q: [], br: 0, sg: 0, d: o.d, cls: o.cls });
+    if (sm.cls !== o.cls || sm.q.length && now - sm.q[sm.q.length - 1].t > 600) { sm.br = sm.bn = 0; sm.q = []; sm.cls = o.cls; sm.d = o.d; }
+    sm.d += (o.d - sm.d) * 0.35;
+    var W = vw(), H = vh(), pm = F0 * Math.max(W, H) / sm.d, w = Math.round(Z[0] * 40), h = Math.round(Z[1] * 40), sw = Z[0] * pm, sh = Z[1] * pm;
+    // khung lúc có người lúc chỉ có xe: neo theo chỗ bánh chạm đường
+    var x0 = o.bx * W - sw / 2, y0 = o.by * H - sh * 0.94;
+    if (lpc.width !== w || lpc.height !== h) { lpc.width = w; lpc.height = h; }
+    lpx2.fillStyle = '#000'; lpx2.fillRect(0, 0, w, h);
+    lpx2.drawImage(S.el, x0, y0, sw, sh, 0, 0, w, h);
+    var d = lpx2.getImageData(0, 0, w, h).data, n = w * h, O = lampRead.O, E = lampRead.E, i, x, y, R = 0, RL = 0, Rx = 0, L = 0, Ln = 0, rk = 0;
+    if (!O || O.length !== n) { O = lampRead.O = new Float32Array(n); E = lampRead.E = new Float32Array(n); }
+    var mx = Math.max(0, Math.round(w / 2 - (o.w * W / sw * 0.56) * w)), m2 = w - mx;
+    if (o.cls === 'motorcycle') { mx = Math.round(w * 0.14); m2 = w - mx; }
+    for (y = 0; y < h; y++) for (x = 0; x < w; x++) {
+      i = y * w + x; O[i] = E[i] = 0;
+      if (x < mx || x >= m2 || y > h * 0.86) continue;
+      var r = d[i * 4], g = d[i * 4 + 1], b = d[i * 4 + 2];
+      if (!r && !g && !b) continue;
+      L += 0.3 * r + 0.59 * g + 0.11 * b; Ln++;
+      var e = r - Math.max(g, b);
+      if (r > 95 && e > 45 && g < r * 0.62) { E[i] = e; var s = e / 130; RL += s; Rx += s * x; }
+      if (r > 120 && g > r * 0.4 && b < g) O[i] = r - b;   // càng cam, vàng càng lớn; trắng, xám, đỏ tía gần 0
+    }
+    var rx0 = o.cls === 'motorcycle' ? w * 0.22 : 0, rx1 = w - rx0;
+    var rc = RL > 3 ? Rx / RL : w / 2, a = [0, 0], ax = [0, 0];
+    rc = w / 2 + Math.max(-w * 0.22, Math.min(w * 0.22, rc - w / 2)) * (o.cls === 'motorcycle' ? 1 : 0.5);
+    for (y = 1; y < h - 1; y++) for (x = Math.max(1, mx); x < Math.min(w - 1, m2); x++) {
+      i = y * w + x;
+      // đèn đỏ cũng là đốm gọn; sơn đỏ, áo đỏ là mảng rộng nên bị trừ
+      if (E[i] > 60 && x > rx0 && x < rx1) { var e4 = Math.max(0, x - 6), e5 = Math.min(w - 1, x + 6), q4 = Math.max(0, y - 5) * w, q5 = Math.min(h - 1, y + 5) * w, eg = (E[q4 + x] + E[q5 + x] + E[q4 + e4] + E[q4 + e5] + E[q5 + e4] + E[q5 + e5]) / 6, ev = (E[i] * 2 + E[i - 1] + E[i + 1] + E[i - w] + E[i + w]) / 6 - eg * 1.5; if (ev > 30) { R += Math.min(1, ev / 90); rk++; } }
+      if (O[i] < 55) continue;
+      // đốm gọn: cam hơn hẳn vòng quanh nó 4–5 điểm (áo vàng, đường nắng là mảng rộng nên bị trừ hết)
+      var c4 = Math.max(0, x - 5), c5 = Math.min(w - 1, x + 5), r4 = Math.max(0, y - 4) * w, r5 = Math.min(h - 1, y + 4) * w, rg = O[r4 + x] + O[r5 + x] + O[y * w + c4] + O[y * w + c5] + O[r4 + Math.max(0, x - 3)] + O[r4 + Math.min(w - 1, x + 3)] + O[r5 + Math.max(0, x - 3)] + O[r5 + Math.min(w - 1, x + 3)];
+      var t = ((O[i] * 2 + O[i - 1] + O[i + 1] + O[i - w] + O[i + w]) / 6 - rg / 8 * 1.3) / 12, k = x < rc - w * 0.035 ? 0 : x > rc + w * 0.035 ? 1 : -1;
+      if (k >= 0 && t > a[k]) { a[k] = t; ax[k] = (x - rc) / w; }
+    }
+    L = Ln ? L / Ln : 1;
+    if (sm.st) lampKeep(sm, w, h);
+    var q = sm.q; q.push({ t: now, R: R, k: rk, L: L, l: a[0], r: a[1], lx: ax[0], rx: ax[1] });
+    while (q.length && now - q[0].t > 3600) q.shift();
+    // ---- xi nhan ----
+    var sl = lampBlink(q, 'l', 'lx', now), sr = lampBlink(q, 'r', 'rx', now), sg = sl && sr ? 3 : sl ? 1 : sr ? 2 : 0;
+    if (sg) { sm.sg = sg; sm.sgT = now; } else if (sm.sg && now - sm.sgT > 1600) sm.sg = 0;
+    // ---- thắng ----
+    var A = [], B = [], C = [], j, md = function (L, f) { var v = L.map(function (z) { return z[f]; }).sort(function (p, q) { return p - q; }); return v[v.length >> 1]; };
+    for (j = 0; j < q.length; j++) { var dt = now - q[j].t; if (dt < 330) A.push(q[j]); else if (dt > 550 && dt < 3300) { B.push(q[j]); if (dt < 1200) C.push(q[j]); } }
+    if (A.length >= 2) {
+      var mo = o.cls === 'motorcycle', nr = Math.min.apply(null, A.map(function (z) { return z.R; }));
+      if (!sm.br) {
+        if (B.length >= 5 && C.length >= 2) {
+          var b0 = md(B, 'R'), bs = B.map(function (z) { return z.R; }).sort(function (p, q) { return p - q; })[Math.floor(B.length * 0.8)], c0 = md(C, 'R'), f = md(A, 'L') / Math.max(1, md(C, 'L'));
+          // nắng, bóng râm đổi làm màu đỏ đổi theo: xe máy đổi sáng quá 8% thì không xét
+          if ((mo ? Math.abs(f - 1) < 0.08 : f < 1.2) && nr > Math.max(b0, c0) * 1.8 + (mo ? 6 : 3) && nr > bs * 1.3 + 2) { if (!sm.bn) sm.bn = now; if (now - sm.bn >= 120) { sm.br = 1; sm.brT = now; sm.b0 = b0; sm.bp = nr; } } else sm.bn = 0;
+        }
+      } else { sm.bp = Math.max(sm.bp, nr); if (md(A, 'R') < sm.b0 + (sm.bp - sm.b0) * 0.45 || now - sm.brT > 15000) { sm.br = 0; sm.bn = 0; sm.q = A; } }
+    }
+    return sm;
+  }
+  // ba lần sáng liên tiếp, nhịp đều nhau, tắt hẳn ở giữa, cùng một chỗ trên xe
+  function lampBlink(q, f, fx, now) {
+    var n = q.length, i, z = [], on = 0, P = [];
+    if (n < 9 || now - q[0].t < 1000) return 0;
+    for (i = 0; i < n; i++) z.push(q[i][f]);
+    var M = z.slice().sort(function (a, b) { return a - b; })[Math.floor(n * 0.88)];
+    if (M < 4.5) return 0;
+    for (i = 0; i < n; i++) {
+      if (!on && z[i] > M * 0.55) { on = 1; P.push({ t: q[i].t, e: q[i].t, x: q[i][fx], n: 1 }); }
+      else if (on && z[i] < M * 0.35) on = 0;
+      else if (on) { var c = P[P.length - 1]; c.e = q[i].t; c.x += q[i][fx]; c.n++; }
+    }
+    if (P.length < 3) return 0;
+    var a = P[P.length - 3], b = P[P.length - 2], d = P[P.length - 1], p1 = b.t - a.t, p2 = d.t - b.t, w = function (u) { return u.e - u.t; }, X = function (u) { return u.x / u.n; };
+    return now - d.e < 1000 && p1 > 380 && p1 < 1150 && p2 > 380 && p2 < 1150 && Math.max(p1, p2) < Math.min(p1, p2) * 1.55 && Math.max(w(a), w(b), w(d)) < 720 && b.t - a.e > 130 && d.t - b.e > 130 &&
+      Math.max(Math.abs(X(a) - X(b)), Math.abs(X(b) - X(d))) < 0.11 ? 1 : 0;
+  }
+  // vòng chạy riêng cho đèn: chỉ khi có xe đang bám, xe mình đang chạy, máy chưa nóng
+  function lampLoop() {
+    if (!S.on) return;
+    var go = cfg.den && !soOn(), L = S.lead, now = Date.now(), v = speed();
+    if (go && L && L.tk && ready() && now - S.leadT < 450 && (v == null || v > 1.4) && !S.blurOn && lampOk(L) && !(L.tk.ho)) {
+      var t0 = performance.now();
+      try { lampStep(L, now, v); } catch (e) {}
+      S.lampMs = S.lampMs ? S.lampMs * 0.9 + (performance.now() - t0) * 0.1 : performance.now() - t0;
+    }
+    setTimeout(lampLoop, !cfg.den ? 1500 : go && L ? (HEAT.st ? 190 : 130) * Math.min(1.6, slowF()) : 300);
+  }
+  function lampStep(L, now, v) {
+    var tr = L.tk, p = tr.pb, o = { cls: L.cls === 'person' ? 'motorcycle' : L.cls, d: L.d, w: L.w, bx: L.bx, by: L.by, cut: L.cut, opp: L.opp };
+    // khung nhận xe thưa hơn vòng này: dời theo đà của hai lần thấy gần nhất
+    if (!p || p.b.t !== S.leadT) p = tr.pb = { a: p ? p.b : null, b: { t: S.leadT, x: L.bx, y: L.by } };
+    if (p.a && p.b.t - p.a.t < 500) { var f = Math.min(1.2, (now - p.b.t) / (p.b.t - p.a.t)); o.bx += (p.b.x - p.a.x) * f; o.by += (p.b.y - p.a.y) * f; }
+    if (!tr.lp) tr.lp = { q: [], br: 0, sg: 0, d: o.d, cls: o.cls };
+    tr.lp.st = 1;
+    var m = lampRead(tr, o, now), nr = L.z < (v == null ? 15 : v * 2.2 + 4), g = S.dg || (S.dg = {});
+    if (m.br && !m.brS) {
+      m.brS = 1; xeSnap('xe-thang', L, m);
+      if (nr && S.closing > -1.5 && now - (g.br || 0) > 12000 && now - (S.lastAl ? S.lastAl.t : 0) > 2500) { g.br = now; alarm('thang', 'Xe trước thắng', 12000, 'warn'); }
+    } else if (!m.br) m.brS = 0;
+    if (m.sg && m.sg !== m.sgS) {
+      m.sgS = m.sg; xeSnap(m.sg === 1 ? 'xe-xinhan-trai' : m.sg === 2 ? 'xe-xinhan-phai' : 'xe-den-khan-cap', L, m);
+      if (now - (g['s' + m.sg] || 0) > 60000) { g['s' + m.sg] = now; alarm('xn' + m.sg, m.sg === 1 ? 'Xe trước xi nhan trái' : m.sg === 2 ? 'Xe trước xi nhan phải' : 'Xe trước bật đèn khẩn cấp', 8000, 'info'); }
+    } else if (!m.sg) m.sgS = 0;
+  }
+  function lampTxt(o) { var m = cfg.den && o.tk && o.tk.lp; if (!m || !m.q.length || Date.now() - m.q[m.q.length - 1].t > 900) return ''; return (m.br ? ' · THẮNG' : '') + (m.sg === 1 ? ' ◀' : m.sg === 2 ? ' ▶' : m.sg === 3 ? ' ◀▶' : ''); }
+  // giữ 16 hình đuôi xe gần nhất (khoảng 2 giây) để ghép vào ảnh lưu: nhìn 1 hình thì không biết đèn có chớp không
+  var LK = 16, lkc = document.createElement('canvas'), lkx = lkc.getContext('2d');
+  function lampKeep(sm, w, h) {
+    if (lkc.width !== LK * 76) { lkc.width = LK * 76; lkc.height = 76; }
+    if (S.lkT !== sm) { S.lkT = sm; S.lkN = 0; lkx.fillStyle = '#000'; lkx.fillRect(0, 0, lkc.width, 76); }
+    var i = S.lkN % LK, k = Math.min(74 / w, 74 / h); S.lkN++;
+    lkx.fillStyle = '#000'; lkx.fillRect(i * 76, 0, 76, 76); lkx.drawImage(lpc, 0, 0, w, h, i * 76 + (76 - w * k) / 2, (76 - h * k) / 2, w * k, h * k);
+  }
+
+  // ---------- ⚠️ Người, xe từ lề lao ra (thử, chung nút với đèn xe trước) ----------
+  // Xe mình quay đầu thì cả cảnh trôi ngang: đo độ trôi của dải xa gần chân trời rồi trừ ra, còn lại là vật tự đi ngang.
+  var ywc = document.createElement('canvas'), ywx = ywc.getContext('2d', { willReadFrequently: true });
+  function yawStep(now) {
+    var g = geoOn(); if (!g) { S.ywP = null; return; }
+    var H = vh(), W = vw(), w = 240, h = 40, i, j, k, x, y, q;
+    if (ywc.width !== w || ywc.height !== h) { ywc.width = w; ywc.height = h; }
+    ywx.drawImage(S.el, 0, (g.hor - 0.095) * H, W, 0.1 * H, 0, 0, w, h);
+    var d = ywx.getImageData(0, 0, w, h).data, P = new Uint8Array(w * h), P2 = new Uint8Array(w * h / 4), Q = S.ywP, Q2 = S.ywP2, t0 = S.ywT;
+    for (i = 0; i < w * h; i++) P[i] = (d[i * 4] * 77 + d[i * 4 + 1] * 151 + d[i * 4 + 2] * 28) >> 8;
+    for (y = 0; y < h / 2; y++) for (x = 0; x < w / 2; x++) { i = y * 2 * w + x * 2; P2[y * w / 2 + x] = (P[i] + P[i + 1] + P[i + w] + P[i + w + 1]) >> 2; }
+    S.ywP = P; S.ywP2 = P2; S.ywT = now;
+    if (!Q || now - t0 > 900) { S.ywB = now; return; }
+    // chọn các ô có nhiều nét dọc của lần trước, tìm lại ở hình này (dò thô rồi dò kỹ)
+    var C = [], V = [], w2 = w / 2, h2 = h / 2;
+    for (y = 2; y <= h2 - 9; y += 4) for (x = 2; x <= w2 - 13; x += 6) {
+      for (k = 0, i = 0; i < 7; i++) for (j = 0; j < 10; j++) k += Math.abs(Q2[(y + i) * w2 + x + j + 1] - Q2[(y + i) * w2 + x + j - 1]);
+      if (k > 560) C.push([k, x, y]);
+    }
+    C.sort(function (a, b) { return b[0] - a[0]; });
+    for (q = 0; q < C.length && V.length < 16; q++) {
+      var cx = C[q][1], cy = C[q][2], best = 1e9, bx = 0, by = 0, sec = 1e9, R = {}, dx, dy, m;
+      for (dx = -16; dx <= 16; dx++) {
+        if (cx + dx < 0 || cx + dx + 10 > w2) continue;
+        var bm = 1e9;
+        for (dy = -2; dy <= 2; dy++) {
+          if (cy + dy < 0 || cy + dy + 7 > h2) continue;
+          for (m = 0, i = 0; i < 7 && m < 2600; i++) for (j = 0; j < 10; j++) { k = P2[(cy + dy + i) * w2 + cx + dx + j] - Q2[(cy + i) * w2 + cx + j]; m += k < 0 ? -k : k; }
+          if (m < bm) bm = m; if (m < best) { best = m; bx = dx; by = dy; }
+        }
+        R[dx] = bm;
+      }
+      for (k in R) if (Math.abs(k - bx) > 1 && R[k] < sec) sec = R[k];
+      if (best > 1500 || best > sec * 0.8) continue;
+      // dò kỹ ở cỡ gấp đôi, có phần lẻ
+      var F = {}, f0 = 1e9, fx = 0;
+      for (dx = bx * 2 - 2; dx <= bx * 2 + 2; dx++) { F[dx] = 1e9; for (dy = by * 2 - 1; dy <= by * 2 + 1; dy++) { var X = cx * 2, Y = cy * 2; if (X + dx < 0 || X + dx + 20 > w || Y + dy < 0 || Y + dy + 14 > h) continue; for (m = 0, i = 0; i < 14; i++) for (j = 0; j < 20; j++) { k = P[(Y + dy + i) * w + X + dx + j] - Q[(Y + i) * w + X + j]; m += k < 0 ? -k : k; } if (m < F[dx]) F[dx] = m; if (m < f0) { f0 = m; fx = dx; } } }
+      var a = F[fx - 1], c = F[fx + 1], fr = a < 1e8 && c < 1e8 && a + c > 2 * f0 ? (a - c) / (2 * (a + c - 2 * f0)) : 0;
+      V.push([(cx * 2 + 10) / w - (g.vx || 0.45), (fx + fr) / w]);
+    }
+    // cảnh trôi = quay đầu (t) + nở ra vì xe chạy tới (e·x): tìm cặp t, e được nhiều ô đồng ý nhất
+    var bn = 0, bt = 0, be = 0, n, s, e, t;
+    for (i = 0; i < V.length; i++) for (j = i; j < V.length; j++) {
+      if (i === j) e = 0.05; else { if (Math.abs(V[i][0] - V[j][0]) < 0.12) continue; e = (V[i][1] - V[j][1]) / (V[i][0] - V[j][0]); }
+      if (e < -0.03 || e > 0.4) continue;
+      t = V[i][1] - e * V[i][0];
+      for (n = 0, k = 0; k < V.length; k++) { s = Math.abs(V[k][1] - t - e * V[k][0]); if (s < 0.005) n += 1 - s * 100; }
+      if (n > bn) { bn = n; bt = t; be = e; }
+    }
+    S.ywn = bn;
+    for (s = 0, n = 0, k = 0; k < V.length; k++) { e = V[k][1] - bt - be * V[k][0]; if (Math.abs(e) < 0.005) { s += e; n++; } }
+    if (n) bt += s / n;
+    S.yaw = (S.yaw || 0) + bt;
+    if (bn < 3.5) S.ywB = now;   // không chắc: bỏ các số đo ngang trước đó
+  }
+  // số mét theo chỗ chân, bánh chạm đường; xe thấy ngang hông thì bề ngang khung không còn đúng cỡ nên ô tô chỉ tin chỗ bánh chạm đường
+  function gndZ(o) { var g = geoOn(), dy = g ? o.by - g.hor : 0; if (!g || dy < 0.012 || o.by > g.hf - 0.012) return o.z || o.d; var z = F0 * Math.max(vw(), vh()) / vh() * CAMH / dy; return o.cls === 'person' || o.cls === 'motorcycle' || o.cls === 'bicycle' ? Math.sqrt(z * o.k * cfg.fNorm) : z; }
+  // vật này sẽ ở đâu khi xe mình tới ngang nó. Giả thiết: vật đi ngang, không chạy dọc đường, nên số mét giảm đúng bằng tốc độ mình (lệch giả thiết này thì bỏ).
+  // x = lệch ngang lúc này, s = tốc độ đi ngang (m/s), a = lệch so với đường mình lúc tới nơi, ta = mấy giây nữa tới
+  function crossV(q, v, now) {
+    var g = geoOn(), n = q.length, i, a = [], yw = [], R = vw() / Math.max(vw(), vh()) / F0, L = q[n - 1], e = 0, zs = [], zl = [];
+    if (!g || n < 4 || L.t - q[0].t < 620) return null;
+    for (i = 0; i < n; i++) { yw.push({ t: q[i].t, d: q[i].y }); zl.push({ t: q[i].t, d: q[i].z }); }
+    var y = slopeSE(yw), r = slopeSE(zl), r2 = n > 4 ? slopeSE(zl.slice(-5)) : r; if (!y || !r || !r2) return null;
+    // tốc độ lại gần: vật băng ngang hay đứng yên thì bằng tốc độ mình; xe chạy cùng chiều thì nhỏ hơn. Đo chắc tới đâu thì tin tới đó
+    var wr = 1 / (1 + Math.pow(r.se / (0.22 * v), 2)), vr = Math.max(0.3 * v, Math.min(1.25 * v, wr * r.s + (1 - wr) * v)), sr = Math.sqrt(wr) * r.se * Math.sqrt(wr);
+    for (i = 0; i < n; i++) zs.push(q[i].z - vr * (L.t - q[i].t) * 0.001);
+    zs.sort(function (p, q) { return p - q; });
+    var z0 = zs[n >> 1]; if (z0 < 2) return null;
+    for (i = n - 1; i >= 0; i--) {
+      // ôm cua: lúc trước đầu xe hướng khác nên xe mình cũng trôi ngang một chút, cộng bù (e)
+      if (i < n - 1) e += v * (q[i + 1].t - q[i].t) * 0.001 * ((q[i].y + q[i + 1].y) / 2 - L.y) * R;
+      a.unshift({ t: q[i].t, d: (q[i].b - (q[i].y - L.y) - g.vx) * R * (z0 + vr * (L.t - q[i].t) * 0.001) - cfg.carOff + e });
+    }
+    if (L.t - a[Math.max(0, n - 5)].t > 420) a = a.slice(-5);   // đi ngang: chỉ nhìn 5 lần gần nhất để người vừa bước xuống đường là thấy ngay
+    var s = slopeSE(a), m = 0, tm = 0; if (!s) return null;
+    for (i = 0; i < a.length; i++) { m += a[i].d / a.length; tm += a[i].t / a.length; }
+    var x = m - s.s * (L.t - tm) * 0.001, c = y.s * R / v * z0 * z0 / 2, ta = z0 / vr;
+    return { x: x - c, s: -s.s, se: Math.sqrt(s.se * s.se + Math.pow(x / z0 * sr, 2)), z: z0, ta: ta, a: x - s.s * ta - c, yr: y.s * R, r: r, r2: r2 };
+  }
+  // theo dấu riêng cho phần này: vật băng ngang trôi nhanh trên hình nên phải đoán trước chỗ nó sẽ tới mới bắt lại đúng
+  function dangTrack(D, now, v) {
+    var T = S.dtk || [], P = [], i, j, g = geoOn(), y = S.yaw || 0;
+    for (j = 0; j < T.length; j++) {
+      var q = T[j].q, L = q[q.length - 1], K = q[q.length - 2], dt = (now - L.t) * 0.001, z = Math.max(1.5, L.z - v * dt), b = (L.b - g.vx) * Math.min(1.8, L.z / z), vb = 0;
+      if (K && L.t - K.t < 900) { vb = ((L.b - g.vx) - (L.y - K.y) - (K.b - g.vx) * Math.min(1.8, K.z / L.z)) / (L.t - K.t) * 1000; vb = Math.max(-0.5, Math.min(0.5, vb)) * (q.length > 2 ? 0.8 : 0.4); }
+      for (i = 0; i < D.length; i++) {
+        var o = D[i]; if (o.gh || o.cut) continue;
+        var w = Math.max(o.w, T[j].w, 0.02), e = Math.abs(o.bx - (g.vx + b + vb * dt + y - L.y)) / (w * 0.9 + 2.2 * dt * F0 * Math.max(vw(), vh()) / vw() / z), f = Math.abs(Math.log(o.gz / z)), h = Math.abs(Math.log(o.h / T[j].h * z / L.z));
+        if (e < 0.9 && f < 0.5 && h < 0.5) P.push([e + f + h * 0.5 + (o.cls === T[j].cls ? 0 : 0.15), i, j]);
+      }
+    }
+    P.sort(function (a, b) { return a[0] - b[0]; });
+    for (i = 0; i < D.length; i++) D[i].dt = null;
+    for (i = 0; i < P.length; i++) { var d = D[P[i][1]], t = T[P[i][2]]; if (d.dt || t.now === now) continue; d.dt = t; t.now = now; }
+    for (i = 0; i < D.length; i++) {
+      var c = D[i]; if (c.gh || c.cut) continue;   // khung bị mép hình cắt thì chưa biết giữa xe ở đâu
+      if (!c.dt) { c.dt = { q: [], ps: 0, now: now }; T.push(c.dt); }
+      var u = c.dt; u.w = c.w; u.h = c.h; u.cls = c.cls;
+      u.ps += ((c.cls === 'person' && !c.rider ? 1 : 0) - u.ps) / Math.min(5, u.q.length + 1);
+      u.q.push({ t: now, b: c.bx, z: c.gz, y: y }); while (now - u.q[0].t > 1700) u.q.shift();
+    }
+    S.dtk = T.filter(function (t) { return now - t.now < 900; });
+  }
+  function dangStep(now, v) {
+    var D = S.dets, i, hit = null, hz = 1e9;
+    if (v == null || v < 2.2 || v > 23 || S.blurOn || !geoOn() || !S.geo.vx) { S.dtk = null; return; }   // chưa biết hướng đường thì không đoán được
+
+    if (S.ywC) now = S.ywT;
+    if (S.ywB === now) S.dtk = null;
+    for (i = 0; i < D.length; i++) D[i].gz = gndZ(D[i]);
+    dangTrack(D, now, v);
+    for (i = 0; i < D.length; i++) {
+      var o = D[i], tr = o.dt, ok = 0, c = null; if (!tr) continue;
+      var ps = tr.ps > 0.6, th, tow, w, g;
+      if (!o.cut && !(o.tk && o.tk.opp) && !(ps && o.h * vh() < o.w * vw() * 1.3) && (c = crossV(tr.q, v, now))) {
+        w = (HALF[o.cls] || 0.8) + 0.85; tow = c.x < 0 ? c.s : -c.s; g = Math.abs(c.x) - w;
+        th = ps ? 0.4 + 0.02 * v : 0.6 + 0.03 * v;
+        ok = g > 0.1 && g < 7 && c.ta < 3.6 && c.ta > 0.3 && Math.abs(c.yr) < 0.2 && tow - 1.3 * c.se > th && c.r.se < 0.22 * v + 0.2 && Math.abs(c.a) < w + 0.4 + c.se * c.ta * 0.5 && c.se * c.ta < 1.2 &&
+          c.r.s > v * 0.35 && c.r.s + c.r.se > v * 0.5 && c.r2.s + c.r2.se > v * 0.4 && c.r.s - c.r.se < v * 1.35 + 1;
+      }
+      o.dc = c;
+      if (!ok) { tr.dn = 0; continue; }
+      if (!tr.dn) tr.dn = now;
+      if ((now - tr.dn >= 120 || tow - 2.5 * c.se > th * 1.3 && Math.abs(c.a) < w) && c.z < hz) { hit = o; hz = c.z; }
+    }
+    if (!hit || hit.dt.dS) return;
+    hit.dt.dS = 1; S.dgB = hit; S.dgT = Date.now();
+    var per = hit.dt.ps > 0.6;
+    xeSnap(per ? 'xe-nguoi-bang-ra' : hit.lat > 0 ? 'xe-tu-le-phai' : 'xe-tu-le-trai', hit, null);
+    alarm('bang', per ? 'Coi chừng người băng ra!' : 'Coi chừng xe từ lề ra!', 5000, 'danger');
+  }
+
+  // ---------- 📸 Ảnh xe, người đã lưu: cùng kho với ảnh biển, tên bắt đầu bằng xe- ----------
+  var XEK = { fcw: 'xe-sap-dung', opp: 'xe-nguoc-chieu', cut: 'xe-tat-vao', ped: 'xe-nguoi-trong-lan' }, xeL = {}, xec = document.createElement('canvas');
+  function xeSnap(kind, o, m) {
+    if (!cfg.den || !S.el) return;
+    var now = Date.now(); if (now - (xeL[kind] || 0) < 4000) return; xeL[kind] = now;
+    try {
+      var W = vw(), H = vh(), cw = 720, a = Math.max(0, GHOR() - 0.11), b = Math.min(1, GHOOD() + 0.015), sh = (b - a) * H, ch = Math.round(cw * sh / W), st = m && S.lkT === m && S.lkN > 3 ? 1 : 0;
+      xec.width = cw; xec.height = ch + 20 + st * 180; var x = xec.getContext('2d');
+      x.fillStyle = '#000'; x.fillRect(0, 0, cw, xec.height);
+      x.drawImage(S.el, 0, a * H, W, sh, 0, 0, cw, ch);
+      if (o) { x.strokeStyle = '#ffeb3b'; x.lineWidth = 2; x.strokeRect(o.x * cw - 3, (o.y - a) * H * cw / W - 3, o.w * cw + 6, o.h * H * cw / W + 6); }
+      var sp = speed(), lp = S.lastPos || {};
+      x.fillStyle = '#fff'; x.font = '13px sans-serif';
+      x.fillText(kind + '  ' + new Date(now).toLocaleString('vi-VN') + (sp != null ? '  ' + Math.round(sp * 3.6) + ' km/h' : '') + (o ? '  cách ' + Math.round(o.z || o.d) + ' m, lệch ' + o.lat.toFixed(1) : '') + (lp.lat ? '  ' + lp.lat.toFixed(5) + ',' + lp.lon.toFixed(5) : ''), 6, ch + 15);
+      // 16 hình đuôi xe, cũ trước mới sau, 2 hàng
+      if (st) for (var i = 0; i < LK; i++) { var q = (S.lkN + i) % LK; x.drawImage(lkc, q * 76, 0, 76, 76, (i % 8) * 90, ch + 20 + (i >> 3) * 90, 90, 90); }
+      xec.toBlob(function (bl) {
+        if (!bl) return;
+        snapOpen(function (db) {
+          var os = db.transaction('s', 'readwrite').objectStore('s');
+          os.put({ id: now, kind: kind, xe: 1, box: o ? { x: o.x, y: o.y, w: o.w, h: o.h } : null, spd: sp, lat: lp.lat || null, lon: lp.lon || null, blob: bl });
+          var g = os.getAll(); g.onsuccess = function () { var L = (g.result || []).filter(function (s) { return s.xe; }); for (var i = 0; i < L.length - 150; i++) os.delete(L[i].id); };
+        });
+      }, 'image/jpeg', 0.8);
+    } catch (e) {}
+  }
+  async function xeSheet(list, base) {
+    var cv = document.createElement('canvas'), tw = 540, th = 430, cols = 3; cv.width = tw * cols; cv.height = th * Math.ceil(list.length / cols); var x = cv.getContext('2d'); x.fillStyle = '#111'; x.fillRect(0, 0, cv.width, cv.height);
+    for (var i = 0; i < list.length; i++) {
+      var px = (i % cols) * tw, py = Math.floor(i / cols) * th;
+      try { var bm = await createImageBitmap(list[i].blob), k = Math.min((tw - 4) / bm.width, (th - 28) / bm.height); x.drawImage(bm, px + 2, py + 26, bm.width * k, bm.height * k); } catch (e) {}
+      x.fillStyle = '#ffeb3b'; x.font = 'bold 17px sans-serif'; x.fillText('#' + (base + i + 1) + ' ' + list[i].kind, px + 6, py + 19);
+    }
+    return cv.toDataURL('image/jpeg', 0.82).split(',')[1];
+  }
+
   // ---------- Cảnh báo ----------
   function assess(now) {
     var v = speed(), L = S.lead, lvl = 0;
@@ -1147,6 +1440,7 @@ body.dim #flash{z-index:32}
         }
       } else if (v > 2.5) { S.stop = null; S.goSaid = 0; }
     }
+    if (cfg.den) try { dangStep(now, v); } catch (e) {}
     extra(now, v);
     if (S.on) updBtn();
   }
@@ -1362,7 +1656,8 @@ body.dim #flash{z-index:32}
       x.font = '700 ' + Math.round(lw * 9) + 'px system-ui,Arial';
       egoCol(dtD);
       // chỉ vẽ xe đang bám (và người đi bộ / xe đạp đang được báo)
-      if (S.lead) boxDraw(x, S.lead, W, H, lw, 'ebL', S.ec.c, dtD, Math.round(S.lead.dS || S.lead.d) + ' m'); else S.ebL = null;
+      if (S.lead) boxDraw(x, S.lead, W, H, lw, 'ebL', S.ec.c, dtD, Math.round(S.lead.dS || S.lead.d) + ' m' + lampTxt(S.lead)); else S.ebL = null;
+      if (cfg.den && S.dgB && Date.now() - S.dgT < 1500 && S.dgB !== S.lead) boxDraw(x, S.dgB, W, H, lw, 'ebD', EGOC[3], dtD, ''); else S.ebD = null;
       if (S.pedBox && Date.now() - S.pedT < 1200 && S.pedBox !== S.lead) boxDraw(x, S.pedBox, W, H, lw, 'ebP', EGOC[2], dtD, ''); else S.ebP = null;
     }
     applyCrop(W, H);
@@ -1566,7 +1861,7 @@ body.dim #flash{z-index:32}
         snapOpen(function (db) {
           var os = db.transaction('s', 'readwrite').objectStore('s');
           os.put({ id: now, kind: kind, box: box || null, spd: sp, lat: lp.lat || null, lon: lp.lon || null, blob: b });
-          var kr = os.getAllKeys(); kr.onsuccess = function () { var k = kr.result; for (var i = 0; i < k.length - 400; i++) os.delete(k[i]); };
+          var kr = os.getAll(); kr.onsuccess = function () { var k = (kr.result || []).filter(function (s) { return !s.xe; }); for (var i = 0; i < k.length - 400; i++) os.delete(k[i].id); };
         });
       }, 'image/jpeg', 0.75);
     } catch (e) {}
@@ -1595,25 +1890,26 @@ body.dim #flash{z-index:32}
   function snapAll(cb) { snapOpen(function (db) { var r = db.transaction('s').objectStore('s').getAll(); r.onsuccess = function () { cb(r.result || []); }; }); }
   setInterval(function () {
     if (!S.setOpen || !$('snapN')) return;
-    snapOpen(function (db) { var r = db.transaction('s').objectStore('s').count(); r.onsuccess = function () { $('snapN').textContent = r.result; }; });
+    snapOpen(function (db) { var r = db.transaction('s').objectStore('s').getAll(); r.onsuccess = function () { var a = r.result || [], n = a.filter(function (s) { return s.xe; }).length; $('snapN').textContent = a.length - n; if ($('xeN')) $('xeN').textContent = n; }; });
   }, 2000);
   document.addEventListener('click', function (e) {
     var id = e.target && e.target.id;
-    if (id === 'snapSend') {
+    if (id === 'snapSend' || id === 'xeSend') {
+      var XE = id === 'xeSend';
       if (S.snapBusy) { toast('Đang gửi, chờ chút…'); return; }
       snapAll(async function (a) {
-        a = a.filter(function (s) { return !s.up; });
+        a = a.filter(function (s) { return !s.up && !!s.xe === XE; });
         if (!a.length) { toast('Không có ảnh mới để gửi'); return; }
         S.snapBusy = 1;
-        var dir = 'Anh bien bao ' + new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 16).replace('T', ' ').replace(':', 'h');
+        var dir = (XE ? 'Anh xe nguy hiem ' : 'Anh bien bao ') + new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 16).replace('T', ' ').replace(':', 'h');
         try {
           await gofaCall('ping', {}, 15000);
           var n = Math.ceil(a.length / 12);
           for (var i = 0; i < n; i++) {
             let part = a.slice(i * 12, i * 12 + 12);
             toast('Đang gửi lên Drive ' + (i + 1) + '/' + n + '…', 5000);
-            var b64 = await snapSheet(part, i * 12);
-            await gofaCall('file', { dir: dir, name: 'bien ' + String(i + 1).padStart(2, '0') + '.jpg', type: 'image/jpeg', b64: b64 });
+            var b64 = await (XE ? xeSheet : snapSheet)(part, i * 12);
+            await gofaCall('file', { dir: dir, name: (XE ? 'xe ' : 'bien ') + String(i + 1).padStart(2, '0') + '.jpg', type: 'image/jpeg', b64: b64 });
             part.forEach(function (s) { s.up = Date.now(); });
             snapOpen(function (db) { var os = db.transaction('s', 'readwrite').objectStore('s'); part.forEach(function (s) { os.put(s); }); });
           }
@@ -1626,11 +1922,12 @@ body.dim #flash{z-index:32}
         }
         S.snapBusy = 0;
       });
-    } else if (id === 'snapDel') {
-      if (S.snapDelT && Date.now() - S.snapDelT < 5000) {
+    } else if (id === 'snapDel' || id === 'xeDel') {
+      var XD = id === 'xeDel';
+      if (S.snapDelT && Date.now() - S.snapDelT < 5000 && S.snapDelK === id) {
         S.snapDelT = 0;
-        snapOpen(function (db) { db.transaction('s', 'readwrite').objectStore('s').clear(); $('snapN').textContent = '0'; toast('Đã xóa ảnh'); });
-      } else { S.snapDelT = Date.now(); toast('Bấm Xóa lần nữa để xóa hết ảnh'); }
+        snapAll(function (a) { snapOpen(function (db) { var os = db.transaction('s', 'readwrite').objectStore('s'); a.forEach(function (s) { if (!!s.xe === XD) os.delete(s.id); }); $(XD ? 'xeN' : 'snapN').textContent = '0'; toast('Đã xóa ảnh'); }); });
+      } else { S.snapDelT = Date.now(); S.snapDelK = id; toast('Bấm Xóa lần nữa để xóa hết ảnh ' + (XD ? 'xe, người' : 'biển')); }
     }
   });
 
