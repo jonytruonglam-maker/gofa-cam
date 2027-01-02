@@ -875,15 +875,41 @@ body.dim #flash{z-index:32}
     // xe máy: khung lúc có người lúc không nên đo theo cỡ hay sai, lấy thêm chỗ bánh chạm đường; xe đã chạm mép capô thì không thể xa hơn chỗ đó
     if (g.live && !o.gh && (o.cls === 'motorcycle' || o.cls === 'bicycle' || o.by >= g.hf - 0.012)) o.d = o.z;
   }
+  // đường cong: xe mình đang xoay đầu thì chỗ sẽ đi tới lệch khỏi hướng nhìn k·z²/2 (có số đo xoay đầu mới tính)
+  function curvK(now, v) {
+    var h = S.yh || (S.yh = []), q; S.kv = 0;
+    if (S.yaw == null || !cfg.den || v == null || v < 4) { S.yh = []; return; }
+    h.push({ t: now, d: S.yaw }); while (now - h[0].t > 1100) h.shift();
+    q = slopeSE(h); if (!q || now - h[0].t < 450) return;
+    var R = vw() / Math.max(vw(), vh()) / F0, k = q.s * R / v;
+    S.kv = Math.max(-0.02, Math.min(0.02, k)) * (Math.abs(q.s) > q.se ? 1 : 0.5);
+  }
+  function latC(tr) { var k = (S.kv || 0) / 2, a = [], i; for (i = 0; i < tr.ls.length; i++) a.push({ t: tr.ls[i].t, d: tr.ls[i].d - k * Math.min(900, tr.ls[i].z * tr.ls[i].z) }); return a; }
+  // xe có thật nằm trong đường mình đi không: nhìn nhiều lần gần nhất chứ không tin một lần, rồi đoán lúc tới nơi nó lệch bao nhiêu
+  function inWay(o, T, tol) {
+    var a = latC(o.tk), h = (HALF[o.cls] || 0.8) + cfg.carW / 2, q = slopeSE(a), b = a.slice(-5).map(function (z) { return z.d; }).sort(function (x, y) { return x - y; });
+    if (!b.length) return false;
+    var m = b.length % 2 ? b[b.length >> 1] : (b[b.length / 2 - 1] + b[b.length / 2]) / 2, sg = m < 0 ? -1 : 1, p = Math.abs(m), to = 0;
+    if (q && Math.abs(q.s) > 1.5 * q.se) { to = q.s * sg; p = (m - q.s * Math.min(T, 1.5)) * sg; }
+    if (Math.abs(m) - h < tol) return p - h < tol + 0.35;
+    return to > 0.6 && to > 2 * q.se && Math.abs(m) - h < 1.3 && p - h < -0.25;
+  }
+  // chắc không phải xe đang chạy ngược về phía mình: số mét giảm không nhanh hơn tốc độ mình. Xe ngược chiều chạy bên trái nên bên trái phải chắc hơn
+  function notOnc(o, v, near) {
+    var r = slopeSE(o.tk.hs); if (!r || v == null) return !!near;
+    var h = o.tk.hs, le = o.lat < -0.5, far = le && o.d > 10;
+    if (far && (h.length < 5 || S.nowD - h[0].t < 750)) return false;
+    return r.s + r.se * (far ? 1.6 : le ? 1 : 0.5) < v + (le ? 2 : 3);
+  }
   // chọn 1 xe: gần nhất trong đường đi (hoặc đang tạt vào), thấy ít nhất 2 lần, đang bám xe nào thì giữ xe đó cho tới khi có xe khác gần hơn hẳn
   function pickLead(out, now) {
-    var v = speed(), pl = S.lead, cur = null, best = null, i;
+    var v = speed(), pl = S.lead, cur = null, best = null, i; if (geoOn()) curvK(now, v);
     for (i = 0; i < out.length; i++) {
       var c = out[i], tr = c.tk;
       c.ci = 0;
       if (!tr || c.gh || c.opp && !tr.ho || c.cls === 'person' && c.d > 25) continue;
       if (tr.ho) { if (!best || c.z < best.z) best = c; continue; }
-      var sg = c.lat < 0 ? -1 : 1, sp = slopeSE(tr.ls); c.tow = sp && now - tr.ls[0].t > 400 ? sp.s * sg - sp.se : 0;
+      var sg = c.lat < 0 ? -1 : 1, sp = slopeSE(latC(tr)); c.tow = sp && now - tr.ls[0].t > 400 ? sp.s * sg - sp.se : 0;
       if (c.gap > 0.3 && c.gap < 1.5 && sp && now - tr.ls[0].t > 400 && c.z < Math.max(12, (v || 0) * 1.8)) {
         var tow = sp.s * sg - sp.se;   // m/s, dương = đang áp vào
         if (tow > 0.45 + (v || 0) * 0.015 && c.gap / tow < 1.3) tr.ci = (tr.ci || 0) + 1; else tr.ci = 0;
@@ -1008,7 +1034,7 @@ body.dim #flash{z-index:32}
       // đổi loại (người ↔ xe máy) làm số mét nhảy: quy số cũ về loại mới để không tưởng là đang lao tới
       if (tr.cls && tr.cls !== o.cls && tr.hs.length) { var fk = o.d / tr.hs[tr.hs.length - 1].d; if (fk > 1.12 || fk < 0.89) for (j = 0; j < tr.hs.length; j++) tr.hs[j].d *= fk; }
       tr.x = o.x; tr.y = o.y; tr.w = o.w; tr.h = o.h; tr.t = now; tr.cls = o.cls; tr.n++;
-      if (o.lat != null) tr.ls.push({ t: now, d: o.lat }); while (tr.ls.length && now - tr.ls[0].t > 1200) tr.ls.shift();
+      if (o.lat != null) tr.ls.push({ t: now, d: o.lat, z: o.z }); while (tr.ls.length && now - tr.ls[0].t > 1200) tr.ls.shift();
       tr.hs.push({ t: now, d: o.d }); while (tr.hs.length && now - tr.hs[0].t > 2000) tr.hs.shift();
       var r = slopeSE(tr.hs), lim = v != null ? v + Math.max(4.5, v * 0.3) : 15;
       if (r && r.s - 1.5 * r.se > lim) tr.op++; else if (!r || r.s < lim * 0.7) tr.op = Math.max(0, tr.op - 1);
@@ -1116,6 +1142,7 @@ body.dim #flash{z-index:32}
   // Cắt riêng đuôi xe đang bám theo cỡ thật (2,5 cm một điểm), 7–8 lần/giây, chỉ dùng vài nghìn điểm ảnh nên nhẹ.
   // Xi nhan: đốm cam lệch một bên đèn hậu, chớp đều 0,4–1,3 giây một nhịp, thấy từ 2 nhịp. Thắng: màu đỏ ở đuôi tăng vọt so với 1–3 giây trước rồi giữ, không phải do nắng/bóng râm đổi.
   var LPW = { car: [2.3, 1.9], truck: [2.9, 2.9], bus: [2.9, 2.9], motorcycle: [1.5, 1.7] }, lpc = document.createElement('canvas'), lpx2 = lpc.getContext('2d', { willReadFrequently: true });
+  function lampDir(tr, v) { var r = slopeSE(tr.hs); return v == null || v < 3 || tr.lp && tr.lp.q.length > 12 || !!r && r.s + r.se < v * 0.8 + 0.5; }
   function lampOk(o) { return !!LPW[o.cls] && o.d < (o.cls === 'motorcycle' ? 25 : 34) && !o.cut && !o.opp; }
   function lampRead(tr, o, now) {
     var Z = LPW[o.cls], sm = tr.lp || (tr.lp = { q: [], br: 0, sg: 0, d: o.d, cls: o.cls });
@@ -1141,12 +1168,13 @@ body.dim #flash{z-index:32}
       if (r > 95 && e > 45 && g < r * 0.62) { E[i] = e; var s = e / 130; RL += s; Rx += s * x; }
       if (r > 120 && g > r * 0.4 && b < g) O[i] = r - b;   // càng cam, vàng càng lớn; trắng, xám, đỏ tía gần 0
     }
-    var rx0 = o.cls === 'motorcycle' ? w * 0.22 : 0, rx1 = w - rx0;
+    var mot = o.cls === 'motorcycle', rx0 = mot ? w * 0.34 : 0, rx1 = w - rx0, ty0 = mot ? h * 0.3 : h * 0.12, ty1 = mot ? h * 0.72 : h;
     var rc = RL > 3 ? Rx / RL : w / 2, a = [0, 0], ax = [0, 0];
     rc = w / 2 + Math.max(-w * 0.22, Math.min(w * 0.22, rc - w / 2)) * (o.cls === 'motorcycle' ? 1 : 0.5);
     for (y = 1; y < h - 1; y++) for (x = Math.max(1, mx); x < Math.min(w - 1, m2); x++) {
       i = y * w + x;
       // đèn đỏ cũng là đốm gọn; sơn đỏ, áo đỏ là mảng rộng nên bị trừ
+      if (y < ty0 || y > ty1) continue;
       if (E[i] > 60 && x > rx0 && x < rx1) { var e4 = Math.max(0, x - 6), e5 = Math.min(w - 1, x + 6), q4 = Math.max(0, y - 5) * w, q5 = Math.min(h - 1, y + 5) * w, eg = (E[q4 + x] + E[q5 + x] + E[q4 + e4] + E[q4 + e5] + E[q5 + e4] + E[q5 + e5]) / 6, ev = (E[i] * 2 + E[i - 1] + E[i + 1] + E[i - w] + E[i + w]) / 6 - eg * 1.5; if (ev > 30) { R += Math.min(1, ev / 90); rk++; } }
       if (O[i] < 55) continue;
       // đốm gọn: cam hơn hẳn vòng quanh nó 4–5 điểm (áo vàng, đường nắng là mảng rộng nên bị trừ hết)
@@ -1160,6 +1188,7 @@ body.dim #flash{z-index:32}
     while (q.length && now - q[0].t > 3600) q.shift();
     // ---- xi nhan ----
     var sl = lampBlink(q, 'l', 'lx', now), sr = lampBlink(q, 'r', 'rx', now), sg = sl && sr ? 3 : sl ? 1 : sr ? 2 : 0;
+    if (sg && sg < 3 && sm.br && now - sm.brT < 2600) sg = 0;   // vừa đạp thắng: hai đèn đỏ sáng lên, không phải xi nhan
     if (sg) { sm.sg = sg; sm.sgT = now; } else if (sm.sg && now - sm.sgT > 1600) sm.sg = 0;
     // ---- thắng ----
     var A = [], B = [], C = [], j, md = function (L, f) { var v = L.map(function (z) { return z[f]; }).sort(function (p, q) { return p - q; }); return v[v.length >> 1]; };
@@ -1197,7 +1226,7 @@ body.dim #flash{z-index:32}
   function lampLoop() {
     if (!S.on) return;
     var go = cfg.den && !soOn(), L = S.lead, now = Date.now(), v = speed();
-    if (go && L && L.tk && ready() && now - S.leadT < 450 && (v == null || v > 1.4) && !S.blurOn && lampOk(L) && !(L.tk.ho)) {
+    if (go && L && L.tk && ready() && now - S.leadT < 450 && (v == null || v > 1.4) && !S.blurOn && lampOk(L) && !(L.tk.ho) && lampDir(L.tk, v)) {
       var t0 = performance.now();
       try { lampStep(L, now, v); } catch (e) {}
       S.lampMs = S.lampMs ? S.lampMs * 0.9 + (performance.now() - t0) * 0.1 : performance.now() - t0;
@@ -1348,14 +1377,14 @@ body.dim #flash{z-index:32}
       var ps = tr.ps > 0.6, th, tow, w, g;
       if (!o.cut && !(o.tk && o.tk.opp) && !(ps && o.h * vh() < o.w * vw() * 1.3) && (c = crossV(tr.q, v, now))) {
         w = (HALF[o.cls] || 0.8) + 0.85; tow = c.x < 0 ? c.s : -c.s; g = Math.abs(c.x) - w;
-        th = ps ? 0.4 + 0.02 * v : 0.6 + 0.03 * v;
-        ok = g > 0.1 && g < 7 && c.ta < 3.6 && c.ta > 0.3 && Math.abs(c.yr) < 0.2 && tow - 1.3 * c.se > th && c.r.se < 0.22 * v + 0.2 && Math.abs(c.a) < w + 0.4 + c.se * c.ta * 0.5 && c.se * c.ta < 1.2 &&
+        th = ps ? 0.45 + 0.05 * v : 0.7 + 0.06 * v;
+        ok = g > 0.1 && g < (ps ? 4.5 : 6.5) && (c.x > 0 || tow - 1.3 * c.se > th + 0.25) && c.ta < 3.6 && c.ta > 0.3 && Math.abs(c.yr) < 0.2 && (tow - 1.3 * c.se > th || tow > 1.8 * th && tow - 1.3 * c.se > 0.6 * th) && c.r.se < 0.22 * v + 0.2 && Math.abs(c.a) < w + 0.4 + c.se * c.ta * 0.5 && c.se * c.ta < 1.2 &&
           c.r.s > v * 0.35 && c.r.s + c.r.se > v * 0.5 && c.r2.s + c.r2.se > v * 0.4 && c.r.s - c.r.se < v * 1.35 + 1;
       }
       o.dc = c;
       if (!ok) { tr.dn = 0; continue; }
       if (!tr.dn) tr.dn = now;
-      if ((now - tr.dn >= 120 || tow - 2.5 * c.se > th * 1.3 && Math.abs(c.a) < w) && c.z < hz) { hit = o; hz = c.z; }
+      if ((now - tr.dn >= 120 || tow - 2.5 * c.se > th * 0.9 && Math.abs(c.a) < w) && c.z < hz) { hit = o; hz = c.z; }
     }
     if (!hit || hit.dt.dS) return;
     hit.dt.dS = 1; S.dgB = hit; S.dgT = Date.now();
@@ -1401,6 +1430,13 @@ body.dim #flash{z-index:32}
   }
 
   // ---------- Cảnh báo ----------
+  // tạt vào thật: từ ngoài đường mình đi vào (lệch ngang giảm từ nửa mét trở lên), sẽ nằm trước mặt mình, và chạy cùng chiều.
+  // Xe chạy chậm bên phải mà mình sắp qua mặt, xe ở khúc cua thì không phải
+  function cutReal(L, now, v, cl) {
+    var a = latC(L.tk), q = slopeSE(a), n = a.length; if (n < 5 || !q || now - a[0].t < 800) return false;
+    var sg = L.lat < 0 ? -1 : 1, h = (HALF[L.cls] || 0.8) + cfg.carW / 2, d0 = (a[0].d + a[1].d) / 2 * sg, d1 = (a[n - 1].d + a[n - 2].d) / 2 * sg, to = q.s * sg, r = slopeSE(L.tk.hs);
+    return d0 - h > 0.25 && d0 - d1 > 0.5 && to - 2 * q.se > 0.35 && d1 - to * 1.0 < h * 0.7 && r && r.s + r.se < v * 0.55;
+  }
   function assess(now) {
     var v = speed(), L = S.lead, lvl = 0;
     if (L) {
@@ -1414,8 +1450,8 @@ body.dim #flash{z-index:32}
       lvl = 1;
       var lawD = lawDist(v);
       if (lawD ? d < lawD * 1.15 : hw < cfg.hw * 1.6) lvl = 2;
-      var danger = cfg.fcw && !far && !ho && cl > 1.5 && cl - (S.closeSE || 0) > 1 && ttc < 2.3 && d < Math.min(45, 8 + (v || 0) * 2.2) && (v == null ? cl > 3 : v > 4);
-      var tk = L.tk, cutin = !danger && cfg.fcw && geoOn() && tk && !tk.said && L.tow > 0.5 && Math.abs(L.lat) > 0.4 && v != null && v > 5.5 && cl > -0.7 && S.hist.length > 3 && d < v * 1.1;
+      var way = L.tk && geoOn() && !ho, danger = cfg.fcw && (!way || inWay(L, d / Math.max(1, cl), -0.1) && notOnc(L, v, d < 8)) && !far && !ho && cl > 1.5 && cl - (S.closeSE || 0) > 1 && ttc < 2.3 && d < Math.min(45, 8 + (v || 0) * 2.2) && (v == null ? cl > 3 : v > 4);
+      var tk = L.tk, cutin = !danger && cfg.fcw && geoOn() && tk && !tk.said && L.tow > 0.5 && Math.abs(L.lat) > 0.4 && v != null && v > 5.5 && cl > -0.7 && S.hist.length > 3 && d < v * 1.1 && cutReal(L, now, v, cl);
       if (cutin) lvl = 2;
       if (danger || ho) lvl = 3;
       if (ho && cfg.fcw) alarm('opp', 'Coi chừng xe ngược chiều!', 6000, 'danger');
@@ -3716,7 +3752,7 @@ for (i = 0; i < 6400; i++) if (i % 4 !== 3) D[i] = Math.max(0, Math.min(255, (D[
       for (var i = 0; i < S.dets.length; i++) {
         var o = S.dets[i];
         // người chạy cùng tốc độ với mình là người đi xe máy, không phải người đi bộ: thấy chắc là không lại gần thì bỏ
-        if (o.tk && geoOn()) { var wk = slopeSE(o.tk.hs); if (wk && wk.s + wk.se < v * 0.5) continue; }
+        if (o.tk && geoOn()) { var wk = slopeSE(o.tk.hs); if (wk && wk.s + wk.se < v * 0.5 || !(wk || o.d < 7) || !inWay(o, o.d / v, 0.1) || !notOnc(o, v, 1)) { if (i === S.dets.length - 1) S.pedN = 0; continue; } }
         if ((o.cls === 'bicycle' || o.cls === 'person' && o.h * vh() > o.w * vw() * 1.9) && o.inC && !o.opp && o.d < 18) { S.pedN = (S.pedN || 0) + 1; if (S.pedN < 3) break; S.pedBox = o; S.pedT = now; alarm('ped', o.cls === 'person' ? 'Coi chừng người đi bộ' : 'Coi chừng xe đạp', 8000, 'warn'); break; }
         if (i === S.dets.length - 1) S.pedN = 0;
       }
